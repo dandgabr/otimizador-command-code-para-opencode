@@ -76,7 +76,15 @@ Um modelo do `pool` só participa se também constar no catálogo da Command Cod
 {
   "profile": "equilibrio",
   "onDemand": "never",
+  "goatQuotaOnly": false,
   "dailyOnDemandCapUsd": 0,
+  "failover": {
+    "enabled": true,
+    "firstResponseTimeoutMs": {
+      "simple": 15000,
+      "complex": 30000
+    }
+  },
   "classifier": {
     "enabled": true,
     "confidenceThreshold": 0.6,

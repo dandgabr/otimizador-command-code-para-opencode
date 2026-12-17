@@ -48,6 +48,38 @@ Trocar de modelo no meio de uma tarefa custa o cache de prompt. O roteador soma 
 
 O padrão é `0.15` (15%). Zero desliga a sobretaxa.
 
+## Ativar a troca automática por demora
+
+No arquivo `~/.config/opencode/commandcode-router.jsonc`, acrescente a chave `failover`. Se o arquivo já tiver outras opções, mantenha-as e adicione `failover` dentro do mesmo objeto.
+
+```jsonc
+{
+  "failover": {
+    "enabled": true,
+    "firstResponseTimeoutMs": {
+      "simple": 15000,
+      "complex": 30000
+    }
+  }
+}
+```
+
+Só `"enabled": true` já ativa a troca com os prazos padrão. `simple` vale para as faixas 1–2 (15 segundos) e `complex` para as faixas 3–4 (30 segundos). Os valores são inteiros em milissegundos, de 100 a 300.000. A config é relida em até 60 segundos. Selecione `commandcode/roteamento` para usar a função. Para desativá-la, mude `failover.enabled` para `false`.
+
+O prazo começa no envio da geração principal, depois da checagem de cota quando ela estiver ativa. O primeiro texto ou início de chamada de ferramenta encerra a espera. Sinais de conexão e raciocínio interno ainda contam como espera. Se o prazo vencer ou houver sobrecarga antes da resposta, o roteador cancela a primeira tentativa, pausa aquele modelo por 5 minutos e tenta uma vez o próximo elegível conforme qualidade, custo, horário e disponibilidade. Se a segunda tentativa falhar ou não houver alternativa elegível, o OpenCode exibe o erro.
+
+Use `/router why` para conferir o modelo escolhido, o motivo da troca e o substituto. O cancelamento encerra a espera local. A cobrança de uso já iniciado depende da Command Code.
+
+## Usar apenas a cota GOAT
+
+Para restringir as chamadas da Command Code aos modelos elegíveis com cota confirmada no GOAT, acrescente esta chave ao mesmo arquivo. Ela pode ser usada junto com `failover`.
+
+```jsonc
+{ "goatQuotaOnly": true }
+```
+
+O plugin consulta a cota antes de cada chamada, inclusive na segunda tentativa. O modo exige saldo mensal, margem nas janelas de 5 horas e semanal e saldo avulso zero. Se a cota não puder ser confirmada ou não houver margem, a chamada é bloqueada. O classificador auxiliar fica desligado. Veja [os requisitos do modo GOAT](../referencia/configuracao.md#chaves).
+
 ## Desligar o classificador LLM
 
 Se você não quer que nenhum trecho do prompt vá a um modelo auxiliar, desligue o classificador. A decisão passa a depender só das regras locais:
@@ -76,7 +108,7 @@ Nos dois casos, o modelo `roteamento` passa a usar `safeFallbackModel`.
 
 Esse é o padrão e hoje é a única configuração que muda o comportamento. `confirm` e `auto` são aceitos pelo validador, mas **não liberam gasto**: `confirm` age como `never` porque ainda não há como perguntar na interface, e `auto` espera um registro de gasto diário que ainda não existe, então o roteador trata o gasto como desconhecido e bloqueia. A chave existe para quando essas partes forem implementadas.
 
-Mesmo com `never`, numa tarefa de faixa 3 ou 4 em que nenhum modelo do plano alcança o piso de qualidade e existe um modelo fora do plano com nota maior, a resposta de `/router why` traz um aviso com o nome dele. Você pode escolhê-lo à mão com `/model`; o roteador não o usa sozinho.
+Em tarefas de faixa 3 ou 4, `/router why` pode indicar um modelo fora do plano com nota maior. Se a cota GOAT estiver ativa, o plugin também bloqueia chamadas manuais a modelos fora das regras do modo.
 
 ## O que exige reiniciar
 
