@@ -86,6 +86,7 @@ interface TaskState {
   profileOverride?: Profile;
   agent?: string;
   selection?: Selection;
+  route?: { tier: Tier; category: Category; profile: Profile };
   notices: string[];
   dirty: boolean;
   lastUsedMs: number;
@@ -103,6 +104,8 @@ const MAX_SESSIONS = 200;
 const SESSION_TTL_MS = 24 * 3600 * 1000;
 const MAX_TEXT = 4000;
 const PROFILES: readonly Profile[] = ['economia', 'equilibrio', 'qualidade'];
+const MODEL_COOLDOWN_MS = 5 * 60_000;
+const LATENCY_TTL_MS = 30 * 60_000;
 
 /**
  * Motor de decisão do roteador. Concentra o estado por tarefa e nunca lança exceção:
@@ -112,6 +115,8 @@ export class Engine {
   readonly #deps: EngineDeps;
   readonly #sessions = new Map<string, TaskState>();
   readonly #unavailable = new Map<string, number>();
+  readonly #slowUntil = new Map<string, number>();
+  readonly #latency = new Map<string, { ms: number; at: number }>();
   readonly #windowBlockedUntil: { fiveHour?: number; weekly?: number } = {};
   #counter = 0;
   #disabled = false;
@@ -230,9 +235,92 @@ export class Engine {
     const nowMs = this.#deps.now().getTime();
     const catalog = this.#deps.models();
     return cfg.pool
-      .filter((id) => !cfg.excludeModels.includes(id) && known.has(id) && (this.#unavailable.get(id) ?? 0) <= nowMs)
+      .filter((id) => !cfg.excludeModels.includes(id) && known.has(id) && !this.#unavailableNow(id, nowMs))
       .map((id) => catalog.find((m) => m.id === id))
       .filter((m): m is ModelInfo => m !== undefined);
+  }
+
+  #unavailableNow(id: string, nowMs: number): boolean {
+    return (this.#unavailable.get(id) ?? 0) > nowMs ||
+      (this.#deps.config().failover.enabled && this.inCooldown(id, nowMs));
+  }
+
+  /** Impede que o fallback de emergência volte a usar um modelo ainda em pausa. */
+  inCooldown(id: string, nowMs = this.#deps.now().getTime()): boolean {
+    return (this.#slowUntil.get(id) ?? 0) > nowMs;
+  }
+
+  #recentLatency(nowMs: number): Map<string, number> {
+    const recent = new Map<string, number>();
+    for (const [id, sample] of this.#latency) {
+      if (nowMs - sample.at < LATENCY_TTL_MS) recent.set(id, sample.ms);
+    }
+    return recent;
+  }
+
+  /** Prazo aplicável à decisão do turno, incluindo a faixa efetiva do agente. */
+  firstResponseTimeout(sessionID: string): number {
+    const tier = this.#sessions.get(sessionID)?.route?.tier ?? 1;
+    const timeouts = this.#deps.config().failover.firstResponseTimeoutMs;
+    return tier <= 2 ? timeouts.simple : timeouts.complex;
+  }
+
+  /** Observa latência de uma chamada principal, sem armazenar seu conteúdo. */
+  observeLatency(modelId: string, ms: number): void {
+    this.#latency.set(modelId, { ms, at: this.#deps.now().getTime() });
+  }
+
+  /** Marca a falha e, quando ainda há tentativa disponível, decide o próximo modelo do plano. */
+  afterSlowResponse(sessionID: string, modelId: string, elapsedMs: number, reason: string, canRetry: boolean): Resolved | undefined {
+    const at = this.#deps.now();
+    this.#slowUntil.set(modelId, at.getTime() + MODEL_COOLDOWN_MS);
+    const state = this.#sessions.get(sessionID);
+    const route = state?.route ?? { tier: 1, category: 'geracao', profile: this.#deps.config().profile } as const;
+    const message = `${modelId}: ${reason} após ${String(Math.round(elapsedMs))} ms`;
+    if (state !== undefined) {
+      state.notices.push(message);
+      state.dirty = true;
+    }
+    const pressure = this.#pressure();
+    if (!canRetry || pressure.excluded) return undefined;
+    const selection = selectModel({
+      ...route,
+      candidates: this.#poolModels().map((model) => ({ model, quality: this.#deps.quality.get(model.id, route.category).score })),
+      usage: TYPICAL_USAGE,
+      contextTokens: REQUIRED_CONTEXT,
+      at,
+      pressure,
+      allowOnDemand: false,
+      excludeIds: new Set([modelId]),
+      latencyMs: this.#recentLatency(at.getTime()),
+    });
+    if (selection === undefined) return undefined;
+    if (state !== undefined) {
+      state.notices.push(`nova tentativa com ${selection.modelId}`);
+      this.#record(sessionID, state, selection, route, at);
+    }
+    return { id: selection.modelId, ...(selection.variant === undefined ? {} : { variant: selection.variant }) };
+  }
+
+  #record(sessionID: string, state: TaskState, selection: Selection, route: NonNullable<TaskState['route']>, at: Date): void {
+    state.selection = selection;
+    state.route = route;
+    state.dirty = false;
+    try {
+      this.#deps.onDecision({
+        at: at.toISOString(),
+        sessionID,
+        taskId: state.taskId,
+        ...route,
+        modelId: selection.modelId,
+        ...(selection.variant === undefined ? {} : { variant: selection.variant }),
+        credits: selection.credits,
+        reason: selection.reason,
+        notices: [...state.notices],
+      });
+    } catch {
+      /* log falhou: segue */
+    }
   }
 
   /** Modelo mais barato do plano (para título, compactação e geração auxiliar). */
@@ -268,6 +356,7 @@ export class Engine {
       contextTokens: REQUIRED_CONTEXT,
       switchPenalty: cfg.switchPenalty,
       safeFallbackId: cfg.safeFallbackModel,
+      ...(cfg.failover.enabled ? { latencyMs: this.#recentLatency(at.getTime()) } : {}),
       ...(state.selection === undefined ? {} : { currentModelId: state.selection.modelId }),
     };
     const inPlan = selectModel({ ...base, allowOnDemand: false });
@@ -340,7 +429,7 @@ export class Engine {
       const pinned: Profile = state.profileOverride ?? fromVariant ?? cfg.profile;
 
       const current = state.selection;
-      const unavailable = current !== undefined && (this.#unavailable.get(current.modelId) ?? 0) > this.#deps.now().getTime();
+      const unavailable = current !== undefined && this.#unavailableNow(current.modelId, this.#deps.now().getTime());
       let chosen: Selection;
       if (current === undefined || state.dirty || unavailable) {
         let tier = state.forcedTier ?? effectiveTier(state.esc);
@@ -348,26 +437,8 @@ export class Engine {
         const category = classification?.category ?? 'geracao';
         const sel = this.#select(state, pinned, tier, category);
         if (sel === undefined) return safe;
-        state.selection = sel;
-        state.dirty = false;
         chosen = sel;
-        try {
-          this.#deps.onDecision({
-            at: this.#deps.now().toISOString(),
-            sessionID: e.sessionID,
-            taskId: state.taskId,
-            tier,
-            category,
-            profile: pinned,
-            modelId: sel.modelId,
-            ...(sel.variant === undefined ? {} : { variant: sel.variant }),
-            credits: sel.credits,
-            reason: sel.reason,
-            notices: [...state.notices],
-          });
-        } catch {
-          /* log falhou: segue */
-        }
+        this.#record(e.sessionID, state, sel, { tier, category, profile: pinned }, this.#deps.now());
       } else {
         chosen = current;
       }

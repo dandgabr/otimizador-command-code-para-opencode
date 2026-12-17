@@ -36,6 +36,8 @@ export interface SelectInput {
   readonly switchPenalty?: number;
   /** Modelo seguro, usado se nada for elegível. */
   readonly safeFallbackId?: string;
+  /** Latência recente por modelo, usada apenas em empates. */
+  readonly latencyMs?: ReadonlyMap<string, number>;
 }
 
 /** Modelo escolhido e o porquê. */
@@ -106,8 +108,12 @@ interface Scored {
 }
 
 /** Ordena por créditos, depois pela maior qualidade, depois pelo id (determinístico). */
-const byCheapest = (a: Scored, b: Scored): number =>
-  a.credits - b.credits || b.c.quality - a.c.quality || a.c.model.id.localeCompare(b.c.model.id);
+const byCheapest = (a: Scored, b: Scored, latency?: ReadonlyMap<string, number>): number => {
+  const left = latency?.get(a.c.model.id) ?? Number.POSITIVE_INFINITY;
+  const right = latency?.get(b.c.model.id) ?? Number.POSITIVE_INFINITY;
+  return a.credits - b.credits || b.c.quality - a.c.quality ||
+    left - right || a.c.model.id.localeCompare(b.c.model.id);
+};
 
 /** Menor elemento segundo `cmp`; exige lista não vazia (por isso nunca devolve `undefined`). */
 const minBy = (items: readonly [Scored, ...Scored[]], cmp: (a: Scored, b: Scored) => number): Scored =>
@@ -125,6 +131,7 @@ const minBy = (items: readonly [Scored, ...Scored[]], cmp: (a: Scored, b: Scored
  */
 export function selectModel(input: SelectInput): Selection | undefined {
   const penalty = input.switchPenalty ?? 0;
+  const byCost = (a: Scored, b: Scored): number => byCheapest(a, b, input.latencyMs);
   const scored: Scored[] = [];
   for (const c of input.candidates) {
     const m = c.model;
@@ -176,11 +183,11 @@ export function selectModel(input: SelectInput): Selection | undefined {
   const all: readonly [Scored, ...Scored[]] = [first, ...others];
 
   if (input.pressure.excluded) {
-    return make(minBy(all, byCheapest), 'janela do plano esgotada; modelo mais barato', { windowExhausted: true });
+    return make(minBy(all, byCost), 'janela do plano esgotada; modelo mais barato', { windowExhausted: true });
   }
 
   const floor = qualityFloor(input.tier, input.profile, input.pressure.multiplier);
   const [firstOk, ...restOk] = all.filter((s) => s.c.quality >= floor);
-  if (firstOk !== undefined) return make(minBy([firstOk, ...restOk], byCheapest), `menor custo com qualidade ≥ ${floor.toFixed(2)}`, {});
-  return make(minBy(all, (a, b) => b.c.quality - a.c.quality || byCheapest(a, b)), `ninguém atinge o piso ${floor.toFixed(2)}; melhor qualidade disponível`, { floorUnreachable: true });
+  if (firstOk !== undefined) return make(minBy([firstOk, ...restOk], byCost), `menor custo com qualidade ≥ ${floor.toFixed(2)}`, {});
+  return make(minBy(all, (a, b) => b.c.quality - a.c.quality || byCost(a, b)), `ninguém atinge o piso ${floor.toFixed(2)}; melhor qualidade disponível`, { floorUnreachable: true });
 }

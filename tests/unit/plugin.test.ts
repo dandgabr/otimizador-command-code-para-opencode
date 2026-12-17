@@ -102,7 +102,7 @@ const routed = (id = 'roteamento'): { sessionID: string; sessions: Record<string
 describe('plugin: setup e hooks registrados', () => {
   it('registra os quatro hooks, o modelo virtual, o comando e devolve a limpeza', async () => {
     const b = await boot(routed());
-    expect([...b.h.hooks.keys()].sort()).toEqual(['experimental.model.resolve', 'http.response', 'model.request', 'prompt']);
+    expect([...b.h.hooks.keys()].sort()).toEqual(['experimental.idle', 'experimental.model.resolve', 'http.request', 'http.response', 'model.request', 'prompt', 'retry']);
     expect(b.h.hooks.get('experimental.model.resolve')?.opts).toEqual({ providerID: 'commandcode' });
     b.h.runCommandTransform();
     expect(b.h.commands.map((c) => c.name)).toEqual(['router']);
@@ -129,11 +129,11 @@ describe('plugin: setup e hooks registrados', () => {
     expect(cleared).toContain(FAKE_TIMER);
   });
 
-  it('sem a tabela de qualidade o plugin não registra nada e não chama a rede', async () => {
+  it('sem a tabela de qualidade mantém a proteção HTTP e evita carregar o roteador', async () => {
     sys.failQuality = true;
     const b = await boot(routed());
     expect(b.cleanup).toBeUndefined();
-    expect(b.h.hooks.size).toBe(0);
+    expect([...b.h.hooks.keys()]).toEqual(['http.request']);
     expect(b.net.calls).toHaveLength(0);
   });
 
@@ -149,6 +149,124 @@ describe('plugin: setup e hooks registrados', () => {
     await b.h.commands[0]?.execute({ sessionID: 's1', prompt: { text: '/router' } });
     expect(b.h.synthetic).toHaveBeenCalled();
     expect(existsSync(join(home, '.local', 'state', 'commandcode-router', 'hmac.key'))).toBe(true);
+  });
+});
+
+describe('plugin: uso exclusivo da cota GOAT', () => {
+  const request = (
+    id = 'claude-haiku-5-5',
+    headers: Record<string, string> = { authorization: `Bearer ${CANARY}` },
+    url = 'https://api.commandcode.ai/provider/v1/chat/completions',
+    payload: unknown = { model: id },
+  ): { model: { id: string }; request: Request; response?: Response } => ({
+    model: { id: 'alias-local' },
+    request: new Request(url, { method: 'POST', headers, body: JSON.stringify(payload) }),
+  });
+  const available = { used: 1, cap: 14 };
+  const credits = (balance = 10, fiveHour: unknown = available, weekly: unknown = available, purchasedCredits = 0, freeCredits = 0): Response =>
+    jsonResponse({ credits: { monthlyCredits: balance, purchasedCredits, freeCredits }, windowLimits: { fiveHour, weekly } });
+
+  it('autoriza apenas um modelo com cota GOAT e consulta o saldo novamente na requisição', async () => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    let balance = 10;
+    const b = await boot(routed(), { credits: () => credits(balance) });
+    const allowed = request();
+    await b.hook('http.request')(allowed);
+    expect(allowed.response).toBeUndefined();
+    expect(b.net.count('/billing/credits')).toBe(2);
+    balance = 0;
+    const denied = request();
+    await b.hook('http.request')(denied);
+    expect(denied.response?.status).toBe(403);
+    expect(await denied.response?.text()).toContain('cota mensal');
+    const unknown = request('claude-fable-5-2');
+    await b.hook('http.request')(unknown);
+    expect(unknown.response?.status).toBe(403);
+    expect(await unknown.response?.text()).toContain('modelo sem cota');
+  });
+
+  it.each([
+    ['janela de 5 h cheia', () => credits(10, { used: 14, cap: 14 })],
+    ['janela semanal excedida', () => credits(10, available, { ...available, exceeded: true })],
+    ['janela ausente', () => credits(10, null)],
+    ['janela inválida', () => credits(10, { used: -1, cap: 14 })],
+    ['saldo comprado', () => credits(10, available, available, 1)],
+    ['saldo gratuito', () => credits(10, available, available, 0, 1)],
+    ['saldo omitido', () => jsonResponse({ credits: { monthlyCredits: 10 }, windowLimits: { fiveHour: available, weekly: available } })],
+    ['janela global excedida', () => jsonResponse({ credits: { monthlyCredits: 10, purchasedCredits: 0, freeCredits: 0 }, windowLimits: { exceeded: 'weekly', fiveHour: available, weekly: available } })],
+    ['billing indisponível', () => jsonResponse({}, 500)],
+  ] as const)('bloqueia quando há %s', async (_name, getCredits) => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    const b = await boot(routed(), { credits: getCredits });
+    const event = request();
+    await b.hook('http.request')(event);
+    expect(event.response?.status).toBe(403);
+  });
+
+  it('confere a conta que assinou a requisição e bloqueia destinos ou payloads divergentes', async () => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    const b = await boot(routed());
+    const otherKey = 'sk-SYNTHETIC-other-key';
+    const signed = request(undefined, { 'x-api-key': otherKey });
+    await b.hook('http.request')(signed);
+    expect(signed.response).toBeUndefined();
+    const calls = b.net.calls.filter((call) => call.url.includes('/billing/credits'));
+    expect(calls.at(-1)?.headers['authorization']).toBe(`Bearer ${otherKey}`);
+    for (const event of [
+      request(undefined, undefined, 'https://other.test/provider/v1/chat/completions'),
+      request(undefined, undefined, 'https://api.commandcode.ai/provider/v1/chat/completions?orgId=other'),
+      request(undefined, undefined, 'https://api.commandcode.ai/chat/completions'),
+      request(undefined, undefined, undefined, 'modelo'),
+      request(undefined, undefined, undefined, null),
+      request(undefined, undefined, undefined, {}),
+    ]) {
+      await b.hook('http.request')(event);
+      expect(event.response?.status).toBe(403);
+    }
+  });
+
+  it.each([
+    [{ connection: 'none' } as const, 'individual-goat'],
+    [{}, 'individual-pro'],
+    [{}, 'plano-desconhecido'],
+  ] as const)('bloqueia quando a assinatura GOAT não pode ser confirmada (%j, %s)', async (opts, planId) => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    const b = await boot({ ...routed(), ...opts }, {
+      subscriptions: () => jsonResponse({ data: { status: 'active', planId } }),
+    });
+    const event = 'connection' in opts ? request(undefined, {}) : request();
+    await b.hook('http.request')(event);
+    expect(await event.response?.text()).toContain('assinatura GOAT');
+  });
+
+  it('bloqueia com catálogo indisponível e evita a chamada do classificador', async () => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    const b = await boot(routed(), { catalog: () => jsonResponse({}, 503) });
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'dá uma olhada nisso aí' } });
+    await flush();
+    expect(b.net.count('/chat/completions')).toBe(0);
+    const event = request();
+    await b.hook('http.request')(event);
+    expect(event.response?.status).toBe(403);
+  });
+
+  it('mantém o comportamento sem restrição e pode ativar a cota ao recarregar', async () => {
+    const b = await boot(routed());
+    const normal = request('outro');
+    await b.hook('http.request')(normal);
+    expect(normal.response).toBeUndefined();
+    writeConfig('{ "goatQuotaOnly": true }');
+    tick?.();
+    await flush();
+    const strict = request('outro');
+    await b.hook('http.request')(strict);
+    expect(strict.response?.status).toBe(403);
+    writeConfig('{ inválido');
+    tick?.();
+    await flush();
+    const invalid = request('outro');
+    await b.hook('http.request')(invalid);
+    expect(invalid.response?.status).toBe(403);
   });
 });
 
@@ -308,6 +426,50 @@ describe('plugin: fluxo completo prompt → resolve → log', () => {
     e.model.id = 'claude-sonnet-5-5';
     await b.hook('experimental.model.resolve')(e);
     expect(e.model.id).toBe('claude-sonnet-5-5');
+  });
+
+  it('roteia a primeira tarefa quando o OpenCode usa o padrão sem gravar um modelo na sessão', async () => {
+    const b = await boot({ sessions: { s1: {} } });
+    const log = join(stateDir, 'decisions.jsonl');
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'liste as letras A e B' } });
+    const title = { ...resolveEvent(), kind: 'title' };
+    await b.hook('experimental.model.resolve')(title);
+    expect(existsSync(log)).toBe(false);
+    const e = resolveEvent();
+    await b.hook('experimental.model.resolve')(e);
+    expect(JSON.parse(readFileSync(log, 'utf8'))).toMatchObject({ tier: 1, modelId: e.model.id });
+  });
+
+  it('limita a fila de prompts sem seleção e só os usa no modelo virtual', async () => {
+    const ids = Array.from({ length: 129 }, (_, i) => `s${String(i)}`);
+    const b = await boot({ sessions: Object.fromEntries(ids.map((id) => [id, {}])) });
+    for (const sessionID of ids) {
+      await b.hook('prompt')({ sessionID, prompt: { text: 'liste as letras A e B' } });
+    }
+    const fixed = resolveEvent();
+    fixed.model.id = 'claude-sonnet-5-5';
+    await b.hook('experimental.model.resolve')(fixed);
+    expect(fixed.model.id).toBe('claude-sonnet-5-5');
+    for (const sessionID of ['s0', 's1']) {
+      await b.hook('experimental.model.resolve')({ ...resolveEvent(), sessionID });
+    }
+    expect(existsSync(join(stateDir, 'decisions.jsonl'))).toBe(false);
+  });
+
+  it('descarta prompts pendentes vencidos durante a resolução e no ciclo de limpeza', async () => {
+    const b = await boot({ sessions: { s1: {}, s2: {}, s3: {} } });
+    for (const sessionID of ['s1', 's2']) {
+      await b.hook('prompt')({ sessionID, prompt: { text: 'liste as letras A e B' } });
+    }
+    vi.setSystemTime(Date.now() + 60_000);
+    await b.hook('experimental.model.resolve')(resolveEvent());
+    await b.hook('prompt')({ sessionID: 's3', prompt: { text: 'liste as letras A e B' } });
+    tick?.();
+    await flush();
+    await b.hook('experimental.model.resolve')({ ...resolveEvent(), sessionID: 's2' });
+    expect(existsSync(join(stateDir, 'decisions.jsonl'))).toBe(false);
+    await b.hook('experimental.model.resolve')({ ...resolveEvent(), sessionID: 's3' });
+    expect(existsSync(join(stateDir, 'decisions.jsonl'))).toBe(true);
   });
 
   it('sessão que não usa o roteamento: o prompt é ignorado e o resolve cai no modelo seguro', async () => {
@@ -599,4 +761,182 @@ describe('plugin: segredo-canário nunca vaza', () => {
       }
     }
   });
+});
+
+describe('plugin: troca automática por latência', () => {
+  const model = { providerID: 'commandcode', id: 'roteamento' };
+  const resolve = (sessionID: string) => ({ sessionID, agent: 'build', kind: 'primary', model });
+  const request = (sessionID: string, id: string, signal?: AbortSignal) => ({
+    sessionID, kind: 'primary', model: { providerID: 'commandcode', id },
+    request: new Request('https://api.commandcode.ai/provider/v1/chat/completions', {
+      method: 'POST', headers: { authorization: `Bearer ${CANARY}` }, body: JSON.stringify({ model: id }),
+      ...(signal === undefined ? {} : { signal }),
+    }),
+    response: undefined as Response | undefined,
+  });
+  const retry = (event: ReturnType<typeof request>) => ({ ...event, decision: { retry: true, delay: 99 } as { retry: boolean; delay?: number } });
+
+  it('cancela depois de pings, consulta a cota de novo e troca o modelo via retry nativo', async () => {
+    writeConfig('{ "goatQuotaOnly": true, "failover": { "enabled": true, "firstResponseTimeoutMs": { "simple": 100 } } }');
+    const b = await boot({ sessions: { ...routed().sessions, other: { model: { id: 'roteamento' } } } });
+    const seen: string[] = [];
+    let aborted = false;
+    let muted = true;
+    vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
+      if (!(input instanceof Request)) return b.net.fetch(input, init);
+      const parsed = await input.clone().json() as { model: string };
+      seen.push(parsed.model);
+      if (muted) {
+        muted = false;
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(': ping\n\n'));
+            init?.signal?.addEventListener('abort', () => {
+              aborted = true;
+              controller.error(init.signal?.reason);
+            }, { once: true });
+          },
+        }), { headers: { 'content-type': 'text/event-stream' } });
+      }
+      return new Response('data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n', {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
+    for (const sessionID of ['s1', 'other']) {
+      await b.hook('prompt')({ sessionID, prompt: { text: 'liste as letras A e B' } });
+    }
+    const first = resolve('s1');
+    await b.hook('experimental.model.resolve')(first);
+    for (const kind of ['title', 'compaction', 'generate']) {
+      await b.hook('experimental.model.resolve')({ ...resolve('s1'), kind });
+    }
+    const fail = request('s1', first.model.id);
+    await b.hook('http.request')(fail);
+    expect(aborted).toBe(true);
+    expect(fail.response?.status).toBe(503);
+    const next = retry(fail);
+    await b.hook('retry')(next);
+    expect(next.decision).toEqual({ retry: true, delay: 0 });
+    const alternate = resolve('s1');
+    await b.hook('experimental.model.resolve')(alternate);
+    expect(alternate.model.id).not.toBe(first.model.id);
+    const success = request('s1', alternate.model.id);
+    await b.hook('http.request')(success);
+    expect(await success.response?.text()).toContain('"content":"OK"');
+    expect(seen).toEqual([first.model.id, alternate.model.id]);
+    expect(b.net.count('/billing/credits')).toBe(3);
+    const afterOutput = retry(success);
+    await b.hook('retry')(afterOutput);
+    expect(afterOutput.decision).toEqual({ retry: false });
+    const other = resolve('other');
+    await b.hook('experimental.model.resolve')(other);
+    expect(other.model.id).not.toBe(first.model.id);
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    b.h.runCommandTransform();
+    await b.h.commands[0]?.execute({ sessionID: 'other', prompt: { text: 'new' } });
+    await b.hook('prompt')({ sessionID: 'other', prompt: { text: 'liste as letras A e B' } });
+    const recovered = resolve('other');
+    await b.hook('experimental.model.resolve')(recovered);
+    expect(recovered.model.id).toBe(first.model.id);
+    await b.h.commands[0]?.execute({ sessionID: 's1', prompt: { text: 'why' } });
+    expect(lastText(b)).toContain(`nova tentativa com ${alternate.model.id}`);
+    await b.hook('experimental.idle')({ sessionID: 's1' });
+  });
+
+  it('encerra após o segundo timeout e respeita cancelamento do usuário', async () => {
+    writeConfig('{ "failover": { "enabled": true, "firstResponseTimeoutMs": { "simple": 100 } } }');
+    const b = await boot(routed());
+    vi.stubGlobal('fetch', (input: Request | string, init?: RequestInit) => {
+      if (!(input instanceof Request)) return b.net.fetch(input, init);
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted === true) reject(new Error('aborted'));
+        else signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    });
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'liste as letras A e B' } });
+    for (const expected of [true, false]) {
+      const selected = resolve('s1');
+      await b.hook('experimental.model.resolve')(selected);
+      const started = request('s1', selected.model.id);
+      await b.hook('http.request')(started);
+      const decision = retry(started);
+      await b.hook('retry')(decision);
+      expect(decision.decision.retry).toBe(expected);
+    }
+    const controller = new AbortController();
+    const selected = resolve('s1');
+    await b.hook('experimental.model.resolve')(selected);
+    const cancelled = request('s1', selected.model.id, controller.signal);
+    controller.abort();
+    await b.hook('http.request')(cancelled);
+    expect(await cancelled.response?.text()).toContain('cancelada');
+    const decision = retry(cancelled);
+    await b.hook('retry')(decision);
+    expect(decision.decision.retry).toBe(false);
+    b.cleanup?.();
+  });
+  it('respeita respostas prévias e cancela a tentativa se a sessão parar durante o billing', async () => {
+    writeConfig('{ "goatQuotaOnly": true, "failover": { "enabled": true } }');
+    const b = await boot(routed());
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'liste as letras A e B' } });
+    const selected = resolve('s1');
+    await b.hook('experimental.model.resolve')(selected);
+    const event = request('s1', selected.model.id);
+    const provided = { ...event, response: new Response('prévia') };
+    await b.hook('http.request')(provided);
+    expect(await provided.response.text()).toBe('prévia');
+    let release!: () => void;
+    const billing = new Promise<void>((done) => { release = done; });
+    const fetcher = vi.fn(async (input: Request | string, init?: RequestInit) => {
+      if (typeof input === 'string' && input.includes('/billing/credits')) await billing;
+      return b.net.fetch(input, init);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const sending = b.hook('http.request')(event);
+    await flush();
+    await b.hook('experimental.idle')({ sessionID: 's1' });
+    release();
+    await sending;
+    expect(await event.response?.text()).toContain('cancelada');
+    expect(fetcher.mock.calls.every(([input]) => typeof input === 'string')).toBe(true);
+    const foreign = { ...resolve('s1'), model: { ...model, providerID: 'outro' } };
+    await b.hook('experimental.model.resolve')(foreign);
+    expect(foreign.model).toMatchObject({ providerID: 'outro', id: 'roteamento' });
+    const unmatched = retry(event);
+    await b.hook('retry')(unmatched);
+    expect(unmatched.decision.retry).toBe(true);
+  });
+
+  it('bloqueia fallback em pausa e preserva erros terminais sem nova tentativa', async () => {
+    writeConfig('{ "pool": ["claude-haiku-5-5"], "failover": { "enabled": true } }');
+    const b = await boot(routed());
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'liste as letras A e B' } });
+    const selected = resolve('s1');
+    await b.hook('experimental.model.resolve')(selected);
+    const original = request('s1', selected.model.id);
+    const invalid = { ...original, request: new Request('https://example.test/v1/messages') };
+    await b.hook('http.request')(invalid);
+    expect(invalid.response).toBeUndefined();
+    const upstream = vi.fn()
+      .mockResolvedValueOnce(new Response('limite da conta', { status: 429 }))
+      .mockRejectedValueOnce(new Error('falha de conexão'))
+      .mockResolvedValueOnce(Response.json({ error: { type: 'overloaded_error' } }, { status: 503 }));
+    vi.stubGlobal('fetch', upstream);
+    await b.hook('http.request')(original);
+    expect(original.response?.status).toBe(429);
+    const broken = request('s1', selected.model.id);
+    await b.hook('http.request')(broken);
+    expect(await broken.response?.text()).toContain('Falha ao ler');
+    const slow = request('s1', selected.model.id);
+    await b.hook('http.request')(slow);
+    const decision = retry(slow);
+    await b.hook('retry')(decision);
+    expect(decision.decision.retry).toBe(false);
+    const duringCooldown = request('s1', selected.model.id);
+    await b.hook('http.request')(duringCooldown);
+    expect(await duringCooldown.response?.text()).toContain('pausa por latência');
+    expect(upstream).toHaveBeenCalledTimes(3);
+  });
+
 });

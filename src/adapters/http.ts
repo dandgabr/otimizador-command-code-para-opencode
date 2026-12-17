@@ -124,3 +124,8 @@ export async function requestText(url: string, opts: RequestOptions): Promise<Te
   const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'), Date.now());
   return { status: res.status, ok: res.ok, text, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) };
 }
+
+/** Envia uma requisição de streaming já validada pelo chamador e recusa redirecionamentos. */
+export function requestStream(request: Request, signal: AbortSignal): Promise<Response> {
+  return fetch(request, { signal, redirect: 'error' });
+}
