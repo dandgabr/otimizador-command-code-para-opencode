@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "data": {
+    "id": "sub_fixture", "status": "active", "userId": "user_fixture", "orgId": null,
+    "createdAt": "2026-01-01T00:00:00.000Z", "priceId": "price_fixture",
+    "metadata": { "commandCode": "true", "commandCodeUserId": "user_fixture" },
+    "quantity": 1, "cancelAtPeriodEnd": false,
+    "currentPeriodStart": "2026-11-21T12:00:00.000Z", "currentPeriodEnd": "2026-12-21T12:00:00.000Z",
+    "endedAt": null, "cancelAt": null, "canceledAt": null,
+    "planId": "individual-goat", "pendingPhase": null, "renewalPending": null
+  }
+}

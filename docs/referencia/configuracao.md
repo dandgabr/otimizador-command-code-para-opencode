@@ -1,0 +1,109 @@
+# Referência: configuração
+
+Arquivo: `~/.config/opencode/commandcode-router.jsonc` (respeita `$XDG_CONFIG_HOME`). Formato JSONC: comentários e vírgula final são permitidos. O esquema está em [`src/adapters/config.ts`](../../src/adapters/config.ts) e é estrito: **chave desconhecida é erro**.
+
+## Comportamento de carga
+
+| Situação | Resultado |
+|---|---|
+| Arquivo ausente ou vazio | Padrões, sem aviso |
+| JSONC com erro de sintaxe | Padrões **para tudo** (inclusive `onDemand: "never"`) e aviso |
+| Chave desconhecida ou valor fora do limite | Padrões **para tudo** e aviso com o caminho da primeira falha |
+| Arquivo válido | Valores do arquivo; o que faltar usa o padrão |
+
+Releitura: a cada 60 segundos, sem reiniciar. Exceções em [Guia de configuração](../guias/configuracao.md#o-que-exige-reiniciar).
+
+## Chaves
+
+### Nível raiz
+
+| Chave | Tipo | Padrão | Limites | Descrição |
+|---|---|---|---|---|
+| `profile` | `"economia"` \| `"equilibrio"` \| `"qualidade"` | `"equilibrio"` | | Perfil quando a variante do modelo `roteamento` não escolhe um |
+| `onDemand` | `"never"` \| `"confirm"` \| `"auto"` | `"never"` | | Política de gasto fora do plano. Veja a nota abaixo |
+| `dailyOnDemandCapUsd` | número | `0` | 0 a 10000 | Teto diário em US$ para o on-demand. `0` desliga em qualquer modo |
+| `classifier` | objeto | veja abaixo | | Classificador LLM auxiliar |
+| `safeFallbackModel` | texto | `"claude-haiku-5-5"` | não vazio | Modelo usado quando o roteador está desligado ou não consegue decidir. É também o modelo-base do modelo virtual |
+| `pool` | lista de textos | os 8 abaixo | ao menos 1 item, sem itens vazios | Modelos candidatos |
+| `excludeModels` | lista de textos | `[]` | | Modelos removidos do `pool` |
+| `switchPenalty` | número | `0.15` | 0 a 2 | Sobretaxa relativa (0,15 = 15%) no custo de modelos diferentes do atual |
+| `enabled` | booleano | `true` | | `false` desliga o roteamento: `roteamento` passa a usar `safeFallbackModel` |
+| `telemetry` | objeto | `{ "logPrompts": false }` | | Veja abaixo |
+
+**Sobre `onDemand`.** Hoje só `"never"` tem efeito prático. `"confirm"` se comporta como `"never"` porque não há como perguntar ao usuário na interface. `"auto"` exige saber quanto já foi gasto hoje; esse registro ainda não existe, o plugin informa "desconhecido" e a política bloqueia (falha segura). Detalhes em [Custo, créditos e janelas](../explicacao/custo-e-janelas.md#gasto-fora-do-plano).
+
+### `classifier`
+
+| Chave | Tipo | Padrão | Limites | Descrição |
+|---|---|---|---|---|
+| `enabled` | booleano | `true` | | Liga o classificador LLM |
+| `confidenceThreshold` | número | `0.6` | 0 a 1 | Abaixo desta confiança da heurística, o classificador é consultado (uma vez por tarefa) |
+| `timeoutMs` | inteiro | `3000` | 200 a 10000 | Tempo máximo da chamada ao classificador |
+| `models` | lista de textos | `["claude-haiku-5-5", "deepseek/deepseek-v4.1-flash"]` | ao menos 1 | Ordem de preferência. Escolhe-se o primeiro que exista no catálogo e esteja no plano e fora do pico; se todos estiverem em pico, o primeiro que exista e esteja no plano |
+
+### `telemetry`
+
+| Chave | Tipo | Padrão | Descrição |
+|---|---|---|---|
+| `logPrompts` | apenas `false` | `false` | Existe para deixar explícito que o log não guarda prompts. Qualquer outro valor é rejeitado |
+
+### Pool padrão
+
+```text
+deepseek/deepseek-v4.1-flash
+meta/muse-ember-1.1
+claude-haiku-5-5
+zai-org/GLM-5.3
+moonshotai/Kimi-K3.1-Pro
+claude-sonnet-5-5
+claude-opus-5-5
+claude-fable-5-2
+```
+
+Um modelo do `pool` só participa se também constar no catálogo da Command Code e for um modelo que o OpenCode conhece para o provider `commandcode`.
+
+## Exemplo completo
+
+```jsonc
+{
+  "profile": "equilibrio",
+  "onDemand": "never",
+  "dailyOnDemandCapUsd": 0,
+  "classifier": {
+    "enabled": true,
+    "confidenceThreshold": 0.6,
+    "timeoutMs": 3000,
+    "models": ["claude-haiku-5-5", "deepseek/deepseek-v4.1-flash"]
+  },
+  "safeFallbackModel": "claude-haiku-5-5",
+  "excludeModels": [],
+  "switchPenalty": 0.15,
+  "enabled": true
+}
+```
+
+## Outros caminhos e variáveis
+
+| Item | Valor |
+|---|---|
+| Arquivo de configuração | `$XDG_CONFIG_HOME/opencode/commandcode-router.jsonc`; sem a variável, `~/.config/opencode/commandcode-router.jsonc` |
+| Diretório de estado | `$XDG_STATE_HOME/commandcode-router/`; sem a variável, `~/.local/state/commandcode-router/` |
+| Log de decisões | `decisions.jsonl` no diretório de estado (gira para `.1` ao passar de 1 MiB) |
+| Chave HMAC local | `hmac.key` no diretório de estado, 32 bytes, modo 0600 |
+| Chave da Command Code | Conexão do provider no OpenCode; reserva: variável `CMD_API_KEY` |
+| Tabela de qualidade | `data/quality-manual.json` no repositório (não é configurável pelo usuário) |
+
+## Valores fixos no código (não configuráveis)
+
+| Valor | Onde | Padrão |
+|---|---|---|
+| Cadência de releitura da configuração e do estado | `src/plugin/index.ts` | 60 s |
+| Validade do catálogo de modelos | `src/plugin/index.ts` | 15 min |
+| Validade da leitura de billing | `src/plugin/index.ts` | 5 min |
+| Disjuntor do billing | `src/adapters/breaker.ts` | 3 falhas seguidas, 30 min desligado |
+| Tempo máximo de espera do classificador no `resolve` | `src/plugin/engine.ts` | 1500 ms |
+| Contexto mínimo exigido de um modelo | `src/plugin/engine.ts` | 60.000 tokens |
+| Uso típico de uma chamada para estimar custo | `src/plugin/engine.ts` | 1000 de entrada, 400 de saída, 50.000 lidos do cache |
+| Tamanho máximo de corpo de resposta | `src/adapters/http.ts` | 2 MiB |
+| Timeout padrão de requisição | `src/adapters/http.ts` | 5 s (billing 4 s) |
+| Prompt enviado ao classificador | `src/adapters/commandcode/classifier.ts` | até 2048 caracteres |

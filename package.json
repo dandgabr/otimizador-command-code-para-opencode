@@ -1,0 +1,37 @@
+{
+  "name": "commandcode-router",
+  "version": "0.1.0",
+  "description": "Plugin do OpenCode que escolhe, por tarefa, o modelo Command Code mais econômico que dê conta dela.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "test:tz": "node scripts/test-tz.ts",
+    "mutate": "stryker run",
+    "check": "npm run typecheck && npm run lint && npm run test:cov",
+    "ccr": "node src/cli/ccr.ts"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "fast-check": "5.0.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

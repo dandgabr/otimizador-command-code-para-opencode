@@ -1,0 +1,12 @@
+{
+  "credits": { "belowThreshold": false, "creditThreshold": 0, "monthlyCredits": 42.5, "purchasedCredits": 0, "freeCredits": 0 },
+  "windowLimits": {
+    "limited": true,
+    "exceeded": null,
+    "fiveHour": { "used": 0.24, "cap": 14, "exceeded": false, "resetAt": 1797516962473 },
+    "weekly": { "used": 20.76, "cap": 35, "exceeded": false, "resetAt": 1797853158244 }
+  },
+  "sandboxAccess": false,
+  "sandboxMinutes": { "usedMinutes": 0, "limitMinutes": 0, "overageUsd": 0, "resetAt": 1797853158244 },
+  "moat": null
+}

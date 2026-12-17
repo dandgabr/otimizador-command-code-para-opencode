@@ -1,0 +1,671 @@
+{
+ "catalogVersion": "5f9e434abdf1f80a54956fbc35b587895dc04312c21ec8346c4c0ec5b1d00500",
+ "object": "list",
+ "refreshAfterSeconds": 900,
+ "roles": {
+  "default": "deepseek/deepseek-v4.1-flash",
+  "features": {
+   "branchSummarization": "deepseek/deepseek-v4.1-flash",
+   "compaction": "deepseek/deepseek-v4.1-flash",
+   "tasteOnboarding": "deepseek/deepseek-v4.1-flash",
+   "titleGeneration": "deepseek/deepseek-v4.1-flash",
+   "toolDescription": "deepseek/deepseek-v4.1-flash",
+   "vision": "deepseek/deepseek-v4.1-flash"
+  },
+  "zdrFeatures": {
+   "vision": "deepseek/deepseek-v4.1-flash"
+  }
+ },
+ "schemaVersion": 1,
+ "data": [
+  {
+   "aliases": [],
+   "behaviorProfile": "anthropic-prefix-bound-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "best combo of speed & intelligence (recommended)",
+    "group": "Anthropic",
+    "label": "Claude Sonnet 5.5",
+    "notice": null,
+    "order": 83
+   },
+   "id": "claude-sonnet-5-5",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-goat",
+   "name": "Claude Sonnet 5.5",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.1,
+    "cacheWrite1hCost": 4,
+    "cacheWriteCost": 2.5,
+    "inputCost": 2,
+    "outputCost": 10
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "anthropic-prefix-bound-v1",
+   "category": "premium",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "most capable for demanding reasoning & long-horizon agents",
+    "group": "Anthropic",
+    "label": "Claude Fable 5.2",
+    "notice": null,
+    "order": 86
+   },
+   "id": "claude-fable-5-2",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-provider",
+   "name": "Claude Fable 5.2",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.2,
+    "cacheWrite1hCost": 16,
+    "cacheWriteCost": 10,
+    "inputCost": 8,
+    "outputCost": 40
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": false
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "anthropic-prefix-bound-v1",
+   "category": "premium",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "most intelligent Opus for agents and coding",
+    "group": "Anthropic",
+    "label": "Claude Opus 5.5",
+    "notice": null,
+    "order": 89
+   },
+   "id": "claude-opus-5-5",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-provider",
+   "name": "Claude Opus 5.5",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.2,
+    "cacheWrite1hCost": 8,
+    "cacheWriteCost": 5,
+    "inputCost": 4,
+    "outputCost": 20
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "anthropic-prefix-bound-forced-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "fastest & most compact, great for quick tasks",
+    "group": "Anthropic",
+    "label": "Claude Haiku 5.5",
+    "notice": null,
+    "order": 93
+   },
+   "id": "claude-haiku-5-5",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-goat",
+   "name": "Claude Haiku 5.5",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.01,
+    "cacheWrite1hCost": 0.2,
+    "cacheWriteCost": 0.125,
+    "contextTiers": [
+     {
+      "maxContext": 100000,
+      "rates": {
+       "cacheReadCost": 0.01,
+       "cacheWrite1hCost": 0.2,
+       "cacheWriteCost": 0.125,
+       "inputCost": 0.1,
+       "outputCost": 0.5
+      }
+     },
+     {
+      "rates": {
+       "cacheReadCost": 0.05,
+       "cacheWrite1hCost": 1,
+       "cacheWriteCost": 0.625,
+       "inputCost": 0.5,
+       "outputCost": 2.5
+      }
+     }
+    ],
+    "inputCost": 0.1,
+    "outputCost": 0.5
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "no-deferred-tools-v1",
+   "category": "premium",
+   "context_length": 1050000,
+   "display": {
+    "badge": null,
+    "description": "near-Astra performance for complex work at a lower cost",
+    "group": "OpenAI",
+    "label": "GPT-6.1 Sol",
+    "notice": null,
+    "order": 99
+   },
+   "id": "gpt-6.1-sol",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-max",
+   "name": "GPT-6.1 Sol",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.1,
+    "cacheWrite1hCost": 0,
+    "cacheWriteCost": 2.5,
+    "contextTiers": [
+     {
+      "maxContext": 272000,
+      "rates": {
+       "cacheReadCost": 0.1,
+       "cacheWrite1hCost": 0,
+       "cacheWriteCost": 2.5,
+       "inputCost": 2,
+       "outputCost": 10
+      }
+     },
+     {
+      "rates": {
+       "cacheReadCost": 0.2,
+       "cacheWrite1hCost": 0,
+       "cacheWriteCost": 5,
+       "inputCost": 4,
+       "outputCost": 15
+      }
+     }
+    ],
+    "inputCost": 2,
+    "outputCost": 10
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "no-deferred-tools-v1",
+   "category": "premium",
+   "context_length": 1050000,
+   "display": {
+    "badge": null,
+    "description": "fast, efficient model for visual reasoning, computer use & writing",
+    "group": "OpenAI",
+    "label": "GPT-6.1 Terra",
+    "notice": null,
+    "order": 100
+   },
+   "id": "gpt-6.1-terra",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-pro",
+   "name": "GPT-6.1 Terra",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.05,
+    "cacheWrite1hCost": 0,
+    "cacheWriteCost": 1.25,
+    "contextTiers": [
+     {
+      "maxContext": 272000,
+      "rates": {
+       "cacheReadCost": 0.05,
+       "cacheWrite1hCost": 0,
+       "cacheWriteCost": 1.25,
+       "inputCost": 1,
+       "outputCost": 5
+      }
+     },
+     {
+      "rates": {
+       "cacheReadCost": 0.1,
+       "cacheWrite1hCost": 0,
+       "cacheWriteCost": 2.5,
+       "inputCost": 2,
+       "outputCost": 7.5
+      }
+     }
+    ],
+    "inputCost": 1,
+    "outputCost": 5
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "standard-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "hybrid-attention long-context reasoning",
+    "group": "Open Source",
+    "label": "DeepSeek V4 Pro (latest)",
+    "notice": null,
+    "order": 1
+   },
+   "id": "deepseek/deepseek-v4-pro",
+   "inputModalities": [
+    "text"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "DeepSeek V4 Pro (latest)",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.022,
+    "inputCost": 0.66,
+    "outputCost": 1.98
+   },
+   "reasoningEfforts": [
+    "off",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "standard-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "fast hybrid-attention reasoning",
+    "group": "Open Source",
+    "label": "DeepSeek V4 Flash (latest)",
+    "notice": null,
+    "order": 2
+   },
+   "id": "deepseek/deepseek-v4-flash",
+   "inputModalities": [
+    "text"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "DeepSeek V4 Flash (latest)",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.003,
+    "inputCost": 0.15,
+    "outputCost": 0.6
+   },
+   "reasoningEfforts": [
+    "off",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "standard-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "fast hybrid-attention reasoning with vision",
+    "group": "Open Source",
+    "label": "DeepSeek V4 Flash Vision (exp)",
+    "notice": null,
+    "order": 3
+   },
+   "id": "deepseek/deepseek-v4-flash-vision-exp",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "DeepSeek V4 Flash Vision (exp)",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.003,
+    "inputCost": 0.15,
+    "outputCost": 0.6
+   },
+   "reasoningEfforts": [
+    "off",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "standard-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "low-latency V4 Flash deployment",
+    "group": "Open Source",
+    "label": "DeepSeek V4 Flash Fast",
+    "notice": null,
+    "order": 4
+   },
+   "id": "deepseek/deepseek-v4-flash-fast",
+   "inputModalities": [
+    "text"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "DeepSeek V4 Flash Fast",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.07,
+    "inputCost": 0.28,
+    "outputCost": 0.56
+   },
+   "reasoningEfforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "standard-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "V4.1 hybrid-attention reasoning with vision",
+    "group": "Open Source",
+    "label": "DeepSeek V4.1 Flash (latest)",
+    "notice": null,
+    "order": 5
+   },
+   "id": "deepseek/deepseek-v4.1-flash",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "DeepSeek V4.1 Flash (latest)",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.003,
+    "inputCost": 0.15,
+    "outputCost": 0.6
+   },
+   "reasoningEfforts": [
+    "off",
+    "low",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "standard-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "High throughput V4.1 Flash",
+    "group": "Open Source",
+    "label": "DeepSeek V4.1 Flash Fast (latest)",
+    "notice": null,
+    "order": 6
+   },
+   "id": "deepseek/deepseek-v4.1-flash-fast",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "DeepSeek V4.1 Flash Fast (latest)",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.016,
+    "inputCost": 0.16,
+    "outputCost": 0.58
+   },
+   "reasoningEfforts": [
+    "off",
+    "low",
+    "high",
+    "max"
+   ],
+   "zdr": false
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "no-deferred-tools-v1",
+   "category": "opensource",
+   "context_length": 1048576,
+   "display": {
+    "badge": null,
+    "description": "Accelerated V4.1 Flash",
+    "group": "Open Source",
+    "label": "DeepSeek V4.1 Flash Ultrafast",
+    "notice": null,
+    "order": 7
+   },
+   "id": "deepseek/deepseek-v4.1-flash-ultrafast",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-goat",
+   "name": "DeepSeek V4.1 Flash Ultrafast",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.024,
+    "inputCost": 1.2,
+    "outputCost": 4.8
+   },
+   "reasoningEfforts": [
+    "off",
+    "low",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "no-deferred-tools-v1",
+   "category": "opensource",
+   "context_length": 1048576,
+   "display": {
+    "badge": null,
+    "description": "frontier reasoning & agentic coding with 1M context",
+    "group": "Open Source",
+    "label": "Kimi K3.1 Pro",
+    "notice": null,
+    "order": 8
+   },
+   "id": "moonshotai/Kimi-K3.1-Pro",
+   "inputModalities": [
+    "text",
+    "image"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "Kimi K3.1 Pro",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.2,
+    "inputCost": 2,
+    "outputCost": 10
+   },
+   "reasoningEfforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "no-deferred-tools-v1",
+   "category": "opensource",
+   "context_length": 1000000,
+   "display": {
+    "badge": null,
+    "description": "frontier coding with emergent cyber capabilities",
+    "group": "Open Source",
+    "label": "GLM-5.3",
+    "notice": null,
+    "order": 17
+   },
+   "id": "zai-org/GLM-5.3",
+   "inputModalities": [
+    "text"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "GLM-5.3",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.26,
+    "inputCost": 1.4,
+    "outputCost": 4.4
+   },
+   "reasoningEfforts": [
+    "low",
+    "high",
+    "max"
+   ],
+   "zdr": true
+  },
+  {
+   "aliases": [],
+   "behaviorProfile": "private-reasoning-v1",
+   "category": "opensource",
+   "context_length": 1048576,
+   "display": {
+    "badge": null,
+    "description": "multimodal reasoning for conversational and agentic work",
+    "group": "Meta",
+    "label": "Muse Ember 1.1",
+    "notice": null,
+    "order": 128
+   },
+   "id": "meta/muse-ember-1.1",
+   "inputModalities": [
+    "text",
+    "image",
+    "file"
+   ],
+   "maxOutputTokens": null,
+   "minimumPlan": "individual-go",
+   "name": "Muse Ember 1.1",
+   "object": "model",
+   "owned_by": "command-code",
+   "pricing": {
+    "cacheReadCost": 0.002,
+    "inputCost": 0.07,
+    "outputCost": 0.35
+   },
+   "reasoningEfforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "zdr": true
+  }
+ ]
+}

@@ -1,0 +1,909 @@
+{
+ "asOf": "2026-12-17",
+ "source": "Arena (CC-BY-4.0), Vals.ai e Artificial Analysis; ver docs/decisoes.md",
+ "models": {
+  "meta/muse-ember-1.1": {
+   "mecanica": {
+    "score": 0.3,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.286,
+    "metrics": [
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.339,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.3,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "agentico": {
+    "score": 0.359,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.3,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "busca": {
+    "score": 0.286,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.3,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "frontend": {
+    "score": 0.273,
+    "metrics": [
+     "webdev"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.339,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "deepseek/deepseek-v4.1-flash": {
+   "mecanica": {
+    "score": 0.3,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.24,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.309,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.378,
+    "metrics": [
+     "migr",
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.313,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.221,
+    "metrics": [
+     "aa",
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 0.241,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.483,
+    "metrics": [
+     "cyber",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "frontend": {
+    "score": 0.485,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.309,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "claude-haiku-5-5": {
+   "mecanica": {
+    "score": 0.1,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.382,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.192,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.348,
+    "metrics": [
+     "migr",
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.237,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.193,
+    "metrics": [
+     "aa",
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 0.232,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.467,
+    "metrics": [
+     "cyber",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "frontend": {
+    "score": 0.434,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.192,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "zai-org/GLM-5.3": {
+   "mecanica": null,
+   "geracao": {
+    "score": 0.21,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.091,
+    "metrics": [
+     "agent"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.222,
+    "metrics": [
+     "migr",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.091,
+    "metrics": [
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.429,
+    "metrics": [
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 0.091,
+    "metrics": [
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.5,
+    "metrics": [
+     "cyber"
+    ],
+    "imputed": false
+   },
+   "frontend": {
+    "score": 0.146,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.091,
+    "metrics": [
+     "agent"
+    ],
+    "imputed": false
+   }
+  },
+  "moonshotai/Kimi-K3.1-Pro": {
+   "mecanica": {
+    "score": 0.6,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.485,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.715,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.411,
+    "metrics": [
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.773,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.586,
+    "metrics": [
+     "aa",
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 0.573,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.6,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "frontend": {
+    "score": 0.293,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.715,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "claude-sonnet-5-5": {
+   "mecanica": {
+    "score": 0.9,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.881,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.899,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.967,
+    "metrics": [
+     "migr",
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.899,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.807,
+    "metrics": [
+     "aa",
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 0.905,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.617,
+    "metrics": [
+     "cyber",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "frontend": {
+    "score": 0.955,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.899,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "claude-opus-5-5": {
+   "mecanica": {
+    "score": 1.0,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.937,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.926,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.907,
+    "metrics": [
+     "migr",
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.889,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.929,
+    "metrics": [
+     "aa",
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 1.0,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.583,
+    "metrics": [
+     "cyber",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "frontend": {
+    "score": 0.944,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.926,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "gpt-6.1-terra": {
+   "mecanica": {
+    "score": 0.8,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.762,
+    "metrics": [
+     "vibe",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.762,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.733,
+    "metrics": [
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.742,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.8,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "busca": {
+    "score": 0.809,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.8,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "frontend": {
+    "score": 0.606,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.762,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "google/gemini-4-argon": {
+   "mecanica": {
+    "score": 0.8,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.771,
+    "metrics": [
+     "vibe",
+     "ioi",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.764,
+    "metrics": [
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.674,
+    "metrics": [
+     "migr",
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.727,
+    "metrics": [
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.9,
+    "metrics": [
+     "aa",
+     "ioi"
+    ],
+    "imputed": false
+   },
+   "busca": {
+    "score": 0.764,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.9,
+    "metrics": [
+     "cyber",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "frontend": {
+    "score": 0.505,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.764,
+    "metrics": [
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "minimax/minimax-m4": {
+   "mecanica": {
+    "score": 0.6,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.618,
+    "metrics": [
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.56,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.6,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "agentico": {
+    "score": 0.54,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.6,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "busca": {
+    "score": 0.618,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.6,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "frontend": {
+    "score": 0.727,
+    "metrics": [
+     "webdev"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.56,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  },
+  "qwen/qwen4-max": {
+   "mecanica": {
+    "score": 0.4,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "geracao": {
+    "score": 0.433,
+    "metrics": [
+     "vibe",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "bug": {
+    "score": 0.47,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "refatoracao": {
+    "score": 0.422,
+    "metrics": [
+     "vibe",
+     "aa"
+    ],
+    "imputed": false
+   },
+   "agentico": {
+    "score": 0.505,
+    "metrics": [
+     "tb",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "planejamento": {
+    "score": 0.4,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "busca": {
+    "score": 0.427,
+    "metrics": [
+     "aa",
+     "agent"
+    ],
+    "imputed": false
+   },
+   "seguranca": {
+    "score": 0.4,
+    "metrics": [
+     "aa"
+    ],
+    "imputed": true
+   },
+   "frontend": {
+    "score": 0.631,
+    "metrics": [
+     "webdev",
+     "vibe"
+    ],
+    "imputed": false
+   },
+   "testes": {
+    "score": 0.47,
+    "metrics": [
+     "tb",
+     "agent",
+     "aa"
+    ],
+    "imputed": false
+   }
+  }
+ }
+}

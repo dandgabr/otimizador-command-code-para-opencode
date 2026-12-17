@@ -1,2 +1,123 @@
-# otimizador-command-code-para-opencode
-Um simples otimizador de gasto para command code.
+# commandcode-router
+
+Plugin do [OpenCode](https://opencode.ai) que escolhe, a cada tarefa, o modelo da [Command Code](https://commandcode.ai) mais barato que ainda dê conta dela.
+
+Quem assina um plano da Command Code gasta créditos, não dólares, e cada modelo consome esses créditos num ritmo diferente. Uma renomeação de variável não precisa do mesmo modelo que uma revisão de arquitetura. O roteador olha o pedido, estima a dificuldade, consulta o que cada modelo custa agora (inclusive no horário de pico) e fica com o mais barato entre os que passam do piso de qualidade da tarefa.
+
+> **Estado do projeto: versão 0.1.0, pré-lançamento.** O núcleo de decisão e o plugin funcionam e foram testados de ponta a ponta no OpenCode v2.5.1. A instalação ainda é manual, não há CLI `ccr` e o pacote não está no npm. A lista completa do que falta está em [Limites conhecidos](#limites-conhecidos).
+
+## O que ele faz
+
+- Cria o modelo virtual `commandcode/roteamento`, com três variantes: `economia`, `equilibrio` e `qualidade`. Escolher esse modelo liga o roteamento.
+- Para cada tarefa, estima a faixa de complexidade (1 a 4) e a categoria (bug, refatoração, segurança etc.) com regras locais. Só quando as regras ficam em dúvida consulta um classificador LLM barato, uma vez por tarefa.
+- Escolhe o modelo de menor custo em créditos do plano cujo score de qualidade para a categoria alcança o piso da faixa.
+- Respeita qualquer outro modelo que você fixe: se você escolheu `commandcode/claude-sonnet-5-5`, ele não mexe.
+- Manda título de sessão, compactação e geração auxiliar para o modelo mais barato do plano, em qualquer modo.
+- Não gasta fora do plano por decisão própria. O modo on-demand vem desligado e, por enquanto, nenhuma configuração o libera. Créditos avulsos na conta não mudam isso.
+
+## Início rápido
+
+Pré-requisitos: Node 26 ou mais novo, OpenCode v2.5.1 e o provider `commandcode` já conectado no OpenCode.
+
+```bash
+git clone <url-do-repositorio> commandcode-router
+cd commandcode-router
+npm install
+```
+
+Crie o arquivo `plugins/ccr.ts` dentro do diretório de configuração do OpenCode (normalmente `~/.config/opencode`) apontando para o código do repositório:
+
+```ts
+export { default } from '/caminho/absoluto/para/commandcode-router/src/plugin/index.ts';
+```
+
+Reinicie o OpenCode, escolha o modelo `commandcode/roteamento` e mande um pedido. Depois digite `/router why` para ver o que foi decidido.
+
+O passo a passo com verificação em cada etapa está em [Tutorial: primeira execução](docs/tutorial-primeira-execucao.md).
+
+## Como funciona
+
+```mermaid
+flowchart TD
+    P["Prompt do usuário"] --> M{"Modelo escolhido<br/>é commandcode/roteamento?"}
+    M -- "não" --> K["Segue com o modelo fixado<br/>(título e compactação vão ao mais barato)"]
+    M -- "sim" --> B{"É uma tarefa nova?"}
+    B -- "não" --> R["Reaproveita a decisão da tarefa"]
+    B -- "sim" --> H["Heurística local:<br/>faixa 1-4 e categoria"]
+    H --> C{"Confiança abaixo<br/>do limiar?"}
+    C -- "sim" --> L["Classificador LLM barato<br/>(ajusta a faixa em no máximo 1)"]
+    C -- "não" --> S
+    L --> S["Seletor"]
+    S --> F["Piso de qualidade =<br/>faixa + perfil - pressão das janelas"]
+    F --> Q["Entre os modelos do plano com nota acima do piso,<br/>escolhe o de menor custo em créditos"]
+    Q --> O["Modelo e variante de raciocínio<br/>entregues ao OpenCode"]
+    R --> O
+```
+
+O raciocínio completo, com os números de cada etapa, está em [Como o roteador decide](docs/explicacao/como-o-roteador-decide.md).
+
+## Documentação
+
+| Se você quer... | Leia |
+|---|---|
+| Rodar pela primeira vez | [Tutorial](docs/tutorial-primeira-execucao.md) |
+| Ajustar perfil, pool de modelos ou classificador | [Guia de configuração](docs/guias/configuracao.md) |
+| Instalar a partir do código-fonte | [Guia de instalação local](docs/guias/instalacao-local.md) |
+| Descobrir por que ele escolheu um modelo ou não funcionou | [Guia de diagnóstico](docs/guias/diagnostico.md) |
+| Consultar chaves, padrões, comandos e erros | [Referência](docs/index.md#referência) |
+| Entender as decisões de projeto | [Explicações](docs/index.md#explicação) |
+
+O mapa completo está em [docs/index.md](docs/index.md).
+
+## Limites conhecidos
+
+O que existe hoje e o que ainda é plano:
+
+| Item | Situação |
+|---|---|
+| Núcleo de decisão, adapters e plugin | Implementado e coberto por testes unitários |
+| Modo `onDemand` `never` | Implementado, é o padrão |
+| Modos `confirm` e `auto` | **Ainda não liberam gasto.** `confirm` se comporta como `never`. `auto` depende de um registro do gasto do dia, que ainda não existe; sem ele o roteador trata o gasto como desconhecido e bloqueia |
+| CLI `ccr` (`doctor`, `refresh-benchmarks` e outros) | Planejado. O script `npm run ccr` aponta para um arquivo que ainda não existe |
+| Instalador e desinstalador | Planejado. Hoje a instalação é um arquivo de uma linha, feito à mão |
+| Pacote copiado para `~/.config/opencode/plugins/` e publicação no npm | Planejado |
+| Atualização automática das notas de qualidade (Arena e Artificial Analysis) | Planejado. A tabela atual é manual |
+| Aviso na interface (toast) | Planejado. O roteador só responde ao comando `/router` |
+| Ajuste da nota pelo histórico do usuário | Funções prontas no núcleo, ainda não ligadas ao plugin |
+
+Uma divergência conhecida: se a conta tiver créditos comprados ou gratuitos, o roteador passa a tratar **todos** os modelos como incluídos no plano, e `onDemand: "never"` não os impede. Se esse é o seu caso, remova do `pool` os modelos que você não quer gastar ([detalhes](docs/explicacao/custo-e-janelas.md#plano-e-modelos-incluídos)).
+
+Três coisas dependem de dados que a Command Code não documenta e **não estão confirmadas**:
+
+- Os **fatores de crédito por modelo** (quantos créditos cada dólar de uso consome). Vêm de uma página de preços e limites e estão em [`allowance.ts`](src/adapters/commandcode/allowance.ts), valendo para o plano GOAT.
+- O significado de **`monthlyCredits`**: não se sabe se o número é o que sobra ou o que já foi usado. O roteador lê o campo, mas não decide nada com ele.
+- A **API de billing** (`/v1/billing/credits` e `/v1/billing/subscriptions`) não tem contrato público. O roteador só faz requisições `GET`, e a fonte se desliga sozinha após três falhas seguidas.
+
+Se um desses pontos mudar do lado da Command Code, o roteador degrada para valores neutros e continua escolhendo modelo; ele não bloqueia o uso.
+
+## Segurança e privacidade em uma olhada
+
+- A chave da Command Code só é enviada a `api.commandcode.ai`, por HTTPS, sem seguir redirecionamentos. Nunca é gravada em disco nem entra em logs; mensagens de erro passam por um filtro que a remove.
+- Todas as chamadas do provider levam o cabeçalho `x-cmd-zdr: 1` (retenção zero de dados).
+- O log de decisões (`decisions.jsonl`) guarda faixa, categoria, modelo e motivo. Não guarda o texto dos prompts.
+- O classificador LLM só influencia a faixa, em no máximo um degrau para cima ou para baixo. Ele não escolhe modelo e não libera gasto.
+
+Detalhes em [Segurança e privacidade](docs/explicacao/seguranca-e-privacidade.md). Para relatar uma vulnerabilidade, veja [SECURITY.md](SECURITY.md).
+
+## Atribuições
+
+As notas de qualidade usadas hoje estão em [`data/quality-manual.json`](data/quality-manual.json), com data de referência **2026-12-17**. A tabela é **manual**: foi montada à mão a partir de fontes públicas e normalizada para a escala de 0 a 1, então os números não são os originais de ninguém.
+
+- **Chatbot Arena (LMArena)**, conjunto [`lmarena-ai/leaderboard-dataset`](https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Os dados foram adaptados (normalizados e combinados com outras fontes).
+- **[Artificial Analysis](https://artificialanalysis.ai)**, fonte citada para índices de desempenho.
+- **[Vals.ai](https://www.vals.ai)**, fonte citada para avaliações por domínio.
+
+Quando houver atualização automática, a Arena e a Artificial Analysis serão lidas pelas formas que cada uma permite; a Vals.ai continuará manual. Mais em [Benchmarks e notas de qualidade](docs/explicacao/benchmarks.md).
+
+## Contribuir
+
+Veja [CONTRIBUTING.md](CONTRIBUTING.md). Em uma linha: `npm run check` precisa passar.
+
+## Licença
+
+Os termos estão no arquivo [LICENSE](LICENSE).
