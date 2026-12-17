@@ -15,6 +15,9 @@ Para quem já sabe o que quer fazer e precisa dos passos.
 - [Instalar a partir do código-fonte](guias/instalacao-local.md)
 - [Configurar o roteador](guias/configuracao.md)
 - [Diagnosticar um problema](guias/diagnostico.md)
+- [Rodar a esteira localmente](guias/rodar-a-esteira-localmente.md)
+- [Abrir uma issue: problema, funcionalidade ou vulnerabilidade](guias/abrir-issues.md)
+- [Política de branches e de entrega](guias/politica-de-branches.md): modelo de branches, regras da `main`, Dependabot, correções embargadas, releases.
 
 ## Referência
 
@@ -24,6 +27,7 @@ Para consulta. Descrevem o que existe, sem explicar o porquê.
 - [Comando `/router`](referencia/comandos-router.md): subcomandos, argumentos e respostas.
 - [Erros da Command Code](referencia/erros-command-code.md): como cada erro HTTP é interpretado e o que o roteador faz.
 - [Estrutura do código](referencia/estrutura-do-codigo.md): camadas, módulos e constantes que importam.
+- [Esteira de CI](referencia/esteira-ci.md): cada job, o que verifica, de onde vem o requisito e se bloqueia o merge.
 
 ## Explicação
 
@@ -38,7 +42,9 @@ Para entender as escolhas.
 ## Registros de projeto
 
 - [Decisões de projeto](decisoes.md): o que foi decidido no brainstorm e o que cada spike mostrou, com o estado atual de cada decisão.
-- [Estratégia de testes](testes.md): convenções, casos obrigatórios e o que já está implementado.
+- [Estratégia de testes](testes.md): convenções, casos obrigatórios, o que já está implementado e o mapa do caderno para os jobs da CI.
+
+Na raiz do repositório: [CONTRIBUTING](../CONTRIBUTING.md), [SECURITY](../SECURITY.md), [CODE_OF_CONDUCT](../CODE_OF_CONDUCT.md) e [SUPPORT](../SUPPORT.md).
 
 ## Convenções destas páginas
 

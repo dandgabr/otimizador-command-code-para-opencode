@@ -9,7 +9,7 @@ Convenções: **U** unitário, **P** propriedade (fast-check), **I** integraçã
 - `fetch` falso por rota, contando chamadas. Fixtures anonimizadas em `tests/fixtures/` (sem orgId, e-mail, IDs ou tokens).
 - **Segredo-canário:** a chave `sk-CANARY-…` não pode aparecer em logs, erros nem stack traces.
 - Mutação: ≥ 85% em `core/` e `errors.ts`, ≥ 70% em `adapters/`.
-- Cobertura: `core/` ≥ 90% linhas e funções, ≥ 85% ramos.
+- Cobertura: 100% de linhas, ramos, funções e instruções em `src/**` (exceto `src/cli/**`, quando existir).
 
 ## Casos obrigatórios (resumo)
 - **Pico DeepSeek:** 00:59:59, 01:00:00, 03:59:59, 04:00:00, 05:59:59, 06:00:00, 09:59:59, 10:00:00 UTC; sexta→sábado (sexta 22:00 em São Paulo é sábado 01:00 UTC, fora do pico); vigência em `2026-08-16T16:00Z`; transições de horário de verão sem efeito.
@@ -56,14 +56,14 @@ Custo estimado: US$ 0,01 a 0,02 por execução; teto de US$ 0,05 conferido por `
 |---|---|
 | Testes unitários (U) em `tests/unit/` | Existem, um arquivo por módulo de `core/` e dos adapters, mais o motor (`engine.test.ts`). Rodam com `npm test` |
 | Fixtures anonimizadas em `tests/fixtures/` | Existem: catálogo, créditos e assinatura |
-| Cobertura | `npm run test:cov` mede só `src/core/**`, com mínimos de 90% de linhas, funções e instruções e 85% de ramos; abaixo disso o comando falha |
+| Cobertura | `npm run test:cov` mede `src/**` (menos `src/cli/**`) e exige 100% de linhas, ramos, funções e instruções; abaixo disso o comando falha |
 | Propriedade (P) com fast-check | Em uso em alguns testes unitários (por exemplo `boundary.test.ts` e `classifier.test.ts`) |
 | Integração (I) em `tests/integration/` e ponta a ponta (E) em `tests/e2e/` | Pastas **vazias**. Os cenários E1 a E7 estão especificados, mas não automatizados. O E2E foi feito à mão durante os spikes |
-| Mutação (M) | O script `npm run mutate` e as dependências do Stryker existem, mas não há arquivo de configuração dele no repositório. As metas de mutação são objetivos, ainda não medidos |
-| Matriz de fusos horários | Prevista; a suíte usa relógio injetado em UTC, e a execução sob vários `TZ` não está automatizada |
+| Mutação (M) | `npm run mutate` roda o Stryker (`stryker.config.json`) sobre `src/core/**` e `src/adapters/commandcode/errors.ts` e falha abaixo de 85%. Última medição local: 98,95% |
+| Matriz de fusos horários | `npm run test:tz` roda a suíte inteira sob `UTC`, `America/Sao_Paulo`, `America/New_York` e `Europe/Lisbon` |
 | Instalador (testes de idempotência e restauração) | Planejado junto com o instalador, que não existe |
 | `ccr doctor` (E7) | Planejado, junto com a CLI |
-| Meta de desempenho (`resolve` com p99 < 2 ms) | Meta; sem medição automatizada |
+| Meta de desempenho (`resolve` com p99 < 2 ms) | Medida em `tests/unit/resolve-performance.test.ts` (10 mil chamadas, sem I/O) |
 
 Como rodar:
 
@@ -71,4 +71,39 @@ Como rodar:
 npm test          # só os testes
 npm run test:cov  # testes com cobertura (falha se abaixo dos mínimos)
 npm run check     # tipos, lint e cobertura
+npm run test:tz   # a suíte sob quatro fusos horários
+npm run mutate    # mutação (Stryker)
 ```
+
+Além dos testes de comportamento, `tests/unit/src-hygiene.test.ts` (imports permitidos e ausência de `eval`), `tests/unit/ci-workflows.test.ts` (política de segurança dos workflows), `tests/unit/check-licenses.test.ts` e `tests/unit/check-lockfile.test.ts` guardam a cadeia de suprimentos.
+
+## Caderno de testes na esteira de CI
+
+Cada item do caderno e o job do GitHub Actions que o executa antes do merge. O job `required-checks` agrega todos e é o único status exigido (veja a [referência da esteira](referencia/esteira-ci.md)).
+
+| Item do caderno | Job | Comando equivalente local |
+|---|---|---|
+| Unitário (U), propriedades (P), contrato com fixtures (C), integração (I) | `verificar` | `npm run test:cov` |
+| Segredo-canário (`sk-CANARY-…`) | `verificar` | `npx vitest run tests/unit/secrets.test.ts` |
+| Cobertura de 100% em `src/**` | `verificar` | `npm run test:cov` |
+| Tipos estritos (D5) e lint | `verificar` | `npm run typecheck && npm run lint` |
+| Matriz de fusos horários | `fusos` | `npm run test:tz` |
+| Desempenho: `resolve` sem I/O, p99 < 2 ms | `desempenho` | `npx vitest run tests/unit/resolve-performance.test.ts` |
+| Mutação ≥ 85% em `core/` e `errors.ts` | `stryker` (`mutation.yml`) | `npm run mutate` |
+| Fixtures sem orgId, e-mail, IDs ou tokens | `segredos` (gitleaks e `check-personal-data.sh`) | veja [Rodar a esteira localmente](guias/rodar-a-esteira-localmente.md) |
+| Nenhuma credencial da Command Code exigida | `verificar` e testes de `ci-workflows` | o passo falha se `CMD_API_KEY` existir |
+| `src/` sem módulos proibidos nem `eval` | `verificar` (`src-hygiene.test.ts`) | `npx vitest run tests/unit/src-hygiene.test.ts` |
+
+As metas de mutação em `adapters/` (≥ 70%) são cobertas na prática pelo mesmo comando: o Stryker só muta `errors.ts` entre os adapters, e o limite que quebra a esteira é 85% sobre o conjunto.
+
+### O que não roda na CI, e por quê
+
+| Item | Motivo | Verificação |
+|---|---|---|
+| **E2E real (E1 a E7)** com `opencode run --standalone` | Exige o binário do OpenCode e uma **credencial paga** da Command Code (cada execução custa de US$ 0,01 a 0,02). A CI é pública, aberta a PRs de forks, e não pode ter segredo: um PR malicioso o exfiltraria. Também depende de horário (fora do pico do DeepSeek) e de uma API não documentada | **Manual, local, antes de cada release**, por quem tem a chave, seguindo a tabela [E2E (smoke)](#e2e-smoke) acima. Registre no PR de release a saída de `opencode stats --json` (teto de US$ 0,05) |
+| Instalador idempotente e reversível | O instalador ainda não existe | Planejado |
+| `ccr doctor` (E7) | A CLI ainda não existe | Planejado |
+| Precisão e recall da fronteira de tarefa em 100 diálogos rotulados (D1) | Conjunto rotulado ainda não existe | Planejado |
+| Revisão de dependências do PR, CodeQL e Scorecard | Dependem do GitHub (grafo de dependências, configuração padrão, publicação do resultado) | Só rodam lá |
+
+A CI prova que a lógica se comporta contra um `fetch` e um `ctx` falsos. Ela **não** prova que a API da Command Code ainda responde como as fixtures: essa deriva só aparece no E2E manual.

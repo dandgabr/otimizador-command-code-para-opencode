@@ -1,0 +1,41 @@
+name: Mutação
+
+# Stryker sobre src/core/** e src/adapters/commandcode/errors.ts. Quebra se a pontuação ficar abaixo de 85%
+# (thresholds.break em stryker.config.json). Leva cerca de 1 a 2 minutos, então roda em todo PR em vez de
+# depender de filtro de caminho: assim o status obrigatório sempre aparece e nenhuma mudança escapa.
+# É chamado pelo ci.yml e roda também toda segunda-feira. Sem `concurrency` próprio (veja security.yml).
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 5 * * 1'
+
+permissions: {}
+
+jobs:
+  stryker:
+    name: mutação (core e errors.ts, mínimo 85%)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+
+      - name: Rodar o Stryker
+        run: npm run mutate
+
+      - name: Guardar o relatório de mutação
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relatorio-mutacao
+          path: reports/mutation/mutation.json
+          if-no-files-found: warn
+          retention-days: 30

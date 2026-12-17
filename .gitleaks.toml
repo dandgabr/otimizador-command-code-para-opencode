@@ -1,0 +1,58 @@
+# Configuração do gitleaks (v8). Roda sobre o histórico inteiro e sobre a árvore de trabalho.
+# Além das regras padrão, bloqueia o que este projeto prometeu nunca versionar: e-mail, identificador de
+# organização/conta e chave da Command Code real. (Caminho de home pessoal fica em
+# .github/scripts/check-personal-data.sh: as stopwords do gitleaks escondem "/home/".) O valor falso `sk-CANARY-…`,
+# usado nos testes para provar que a chave não vaza, é permitido de propósito.
+
+title = "commandcode-router"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "email-pessoal"
+description = "Endereço de e-mail (fixtures, testes e docs não podem ter e-mail real)"
+regex = '''[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+
+[rules.allowlist]
+description = "Endereços de mentira ou de robôs, sem pessoa por trás"
+regexTarget = "match"
+regexes = [
+  '''@users\.noreply\.github\.com$''',
+  '''^noreply@(?:anthropic\.com|github\.com)$''',
+  '''^git@github\.com$''',
+  '''@(?:example\.(?:com|org|net)|exemplo\.com(?:\.br)?|localhost)$''',
+]
+
+[[rules]]
+id = "org-ou-conta-id"
+description = "Identificador de organização, conta ou usuário da Command Code em JSON ou atribuição"
+regex = '''(?i)["']?(?:org(?:anization)?|account|user|team)[_-]?id["']?\s*[:=]\s*["'][A-Za-z0-9_-]{8,}["']'''
+keywords = ["id"]
+
+[rules.allowlist]
+regexTarget = "match"
+regexes = ['''(?i)["'](?:example|exemplo|fake|dummy|test|teste|org-test|org_test)[A-Za-z0-9_-]*["']$''', '''(?i)fixture["']$''']
+
+[[rules]]
+id = "commandcode-chave-real"
+description = "Chave da Command Code (user_ seguido de 32 ou mais caracteres)"
+regex = '''\buser_[A-Za-z0-9]{32,}\b'''
+keywords = ["user_"]
+
+[allowlist]
+description = "Valores de teste reconhecíveis e artefatos gerados"
+regexTarget = "match"
+regexes = [
+  '''sk-CANARY-[A-Za-z0-9_-]*''',
+  '''ses_abcdef123456''', # ID de sessão inventado em tests/unit/store-fs.test.ts
+]
+paths = [
+  '''package-lock\.json$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)coverage/''',
+  '''(^|/)reports/''',
+  '''(^|/)\.stryker-tmp/''',
+  '''(^|/)\.codegraph/''',
+]

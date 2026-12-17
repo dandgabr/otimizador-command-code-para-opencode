@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Relatar uma vulnerabilidade (privado)
+    url: https://github.com/dandgabr/otimizador-command-code-para-opencode/security/advisories/new
+    about: Chave vazando, contorno de onDemand, injeção, symlink no estado etc. NUNCA abra issue pública para isso. Veja o SECURITY.md.
+  - name: Dúvida de uso
+    url: https://github.com/dandgabr/otimizador-command-code-para-opencode/blob/main/SUPPORT.md
+    about: Leia o SUPPORT.md e a documentação antes de abrir uma issue; o Discussions ainda não está habilitado neste repositório.

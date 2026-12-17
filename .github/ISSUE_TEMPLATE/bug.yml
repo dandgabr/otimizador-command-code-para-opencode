@@ -1,0 +1,84 @@
+name: Problema técnico (bug)
+description: O plugin fez algo errado, quebrou ou escolheu um modelo que não devia.
+title: 'bug: '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por relatar. Antes de enviar:
+
+        - **NÃO cole chaves de API, o conteúdo de `hmac.key`, prompts nem trechos do seu código.** Se uma chave aparecer aqui, revogue-a.
+        - Se o problema permite **ler ou vazar dados, gastar fora do plano ou executar código**, não use este formulário: abra um [aviso privado](https://github.com/dandgabr/otimizador-command-code-para-opencode/security/advisories/new).
+        - Procure antes em [issues abertas e fechadas](https://github.com/dandgabr/otimizador-command-code-para-opencode/issues?q=is%3Aissue) e no [guia de diagnóstico](https://github.com/dandgabr/otimizador-command-code-para-opencode/blob/main/docs/guias/diagnostico.md).
+  - type: checkboxes
+    id: confirmacoes
+    attributes:
+      label: Confirmações
+      options:
+        - label: Não há chave, prompt ou dado pessoal neste relato.
+          required: true
+        - label: Procurei uma issue igual e li o guia de diagnóstico.
+          required: true
+  - type: input
+    id: versao-plugin
+    attributes:
+      label: Versão do plugin
+      description: Valor de `version` no package.json, ou o hash do commit (`git rev-parse --short HEAD`).
+      placeholder: 0.1.0 ou 657a0b9
+    validations:
+      required: true
+  - type: input
+    id: versao-opencode
+    attributes:
+      label: Versão do OpenCode
+      placeholder: v2.5.1
+    validations:
+      required: true
+  - type: input
+    id: versao-node
+    attributes:
+      label: Versão do Node e sistema operacional
+      description: Saída de `node -v` e o sistema (por exemplo, Fedora 45, macOS 16).
+      placeholder: v26.13.1, Linux
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para reproduzir
+      description: Numere. Use prompts de exemplo inventados, nunca os reais.
+      placeholder: |
+        1. Escolhi o modelo commandcode/roteamento (variante equilibrio)
+        2. Mandei um pedido curto de renomear variável
+        3. Rodei /router why
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: obtido
+    attributes:
+      label: O que aconteceu
+    validations:
+      required: true
+  - type: textarea
+    id: router-status
+    attributes:
+      label: Saída de `/router status`
+      description: Cole a saída, depois de conferir que não há chave nem identificador seu. Troque o que parecer pessoal por `[removido]`.
+      render: text
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuração relevante (opcional)
+      description: Só as chaves de `commandcode-router.jsonc` envolvidas, sem comentários que identifiquem você.
+      render: jsonc
+  - type: textarea
+    id: extra
+    attributes:
+      label: Mais contexto (opcional)

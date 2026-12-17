@@ -1,0 +1,63 @@
+# Atualizações automáticas de dependências (https://docs.github.com/pt/code-security/dependabot).
+# Semanal, agrupado em poucos PRs, com `cooldown` para não adotar versão recém-publicada (parte dos ataques de
+# cadeia de suprimentos é detectada nos primeiros dias). Atualizações de SEGURANÇA ignoram cooldown e agrupamento.
+# Os PRs do Dependabot passam pela mesma esteira e pelas mesmas regras de branch; veja docs/guias/politica-de-branches.md.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 21
+    versioning-strategy: increase
+    commit-message:
+      prefix: 'chore(deps)'
+      prefix-development: 'chore(deps-dev)'
+    labels: [dependencies, javascript]
+    groups:
+      producao:
+        dependency-type: production
+        update-types: [minor, patch]
+      desenvolvimento:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:30'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'chore(ci)'
+    labels: [dependencies, github-actions]
+    groups:
+      actions:
+        patterns: ['*']
+
+  # zizmor (versão e hashes em .github/requirements/zizmor.txt)
+  - package-ecosystem: pip
+    directory: /.github/requirements
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'chore(ci)'
+    labels: [dependencies, github-actions]

@@ -35,3 +35,13 @@ Thumbs.db
 
 # Configuração local de agentes
 .claude/settings.local.json
+
+# Ferramentas da esteira baixadas localmente (docs/guias/rodar-a-esteira-localmente.md)
+.tools/
+.venv-ci/
+semgrep.sarif
+gitleaks.sarif
+osv.sarif
+trivy.sarif
+zizmor.sarif
+sbom.cdx.json

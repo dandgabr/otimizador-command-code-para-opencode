@@ -1,5 +1,10 @@
 # commandcode-router
 
+[![CI](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/ci.yml)
+[![Segurança](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/dandgabr/otimizador-command-code-para-opencode/badge)](https://scorecard.dev/viewer/?uri=github.com/dandgabr/otimizador-command-code-para-opencode)
+[![Licença: AGPL-3.0](https://img.shields.io/github/license/dandgabr/otimizador-command-code-para-opencode)](LICENSE)
+
 Plugin do [OpenCode](https://opencode.ai) que escolhe, a cada tarefa, o modelo da [Command Code](https://commandcode.ai) mais barato que ainda dê conta dela.
 
 Quem assina um plano da Command Code gasta créditos, não dólares, e cada modelo consome esses créditos num ritmo diferente. Uma renomeação de variável não precisa do mesmo modelo que uma revisão de arquitetura. O roteador olha o pedido, estima a dificuldade, consulta o que cada modelo custa agora (inclusive no horário de pico) e fica com o mais barato entre os que passam do piso de qualidade da tarefa.
@@ -66,6 +71,8 @@ O raciocínio completo, com os números de cada etapa, está em [Como o roteador
 | Descobrir por que ele escolheu um modelo ou não funcionou | [Guia de diagnóstico](docs/guias/diagnostico.md) |
 | Consultar chaves, padrões, comandos e erros | [Referência](docs/index.md#referência) |
 | Entender as decisões de projeto | [Explicações](docs/index.md#explicação) |
+| Contribuir, abrir issue ou entender a esteira de CI | [CONTRIBUTING](CONTRIBUTING.md), [Abrir uma issue](docs/guias/abrir-issues.md), [Esteira de CI](docs/referencia/esteira-ci.md) |
+| Saber como as branches são protegidas | [Política de branches](docs/guias/politica-de-branches.md) |
 
 O mapa completo está em [docs/index.md](docs/index.md).
 
@@ -114,10 +121,22 @@ As notas de qualidade usadas hoje estão em [`data/quality-manual.json`](data/qu
 
 Quando houver atualização automática, a Arena e a Artificial Analysis serão lidas pelas formas que cada uma permite; a Vals.ai continuará manual. Mais em [Benchmarks e notas de qualidade](docs/explicacao/benchmarks.md).
 
-## Contribuir
+## Contribuindo
 
-Veja [CONTRIBUTING.md](CONTRIBUTING.md). Em uma linha: `npm run check` precisa passar.
+Veja o [CONTRIBUTING](CONTRIBUTING.md). Em uma linha: `npm run check` precisa passar. Todo PR passa por uma [esteira de CI](docs/referencia/esteira-ci.md) com o caderno de testes inteiro e os controles de segurança, e só entra na `main` com o status `required-checks` verde, uma aprovação e squash merge ([política de branches](docs/guias/politica-de-branches.md)).
+
+- **Bug:** [abra uma issue de problema técnico](https://github.com/dandgabr/otimizador-command-code-para-opencode/issues/new?template=bug.yml).
+- **Ideia ou funcionalidade:** [abra uma issue de funcionalidade](https://github.com/dandgabr/otimizador-command-code-para-opencode/issues/new?template=feature.yml).
+- **Dúvida de uso:** [SUPPORT.md](SUPPORT.md).
+
+## Segurança
+
+Para relatar uma vulnerabilidade, **não abra issue pública**: use o [aviso privado de vulnerabilidade](https://github.com/dandgabr/otimizador-command-code-para-opencode/security/advisories/new). Escopo, prazos e porto seguro no [SECURITY.md](SECURITY.md).
+
+## Conduta
+
+Este projeto adota o [Código de Conduta do Contribuidor](CODE_OF_CONDUCT.md) (Contributor Covenant 2.1). Ao participar, você concorda em segui-lo.
 
 ## Licença
 
-Os termos estão no arquivo [LICENSE](LICENSE).
+Distribuído sob a **GNU Affero General Public License v3.0** (`AGPL-3.0-only`). Os termos estão no arquivo [LICENSE](LICENSE). Se você oferecer uma versão modificada do plugin como serviço de rede, a AGPL exige que você disponibilize o código-fonte dessa versão aos usuários do serviço.

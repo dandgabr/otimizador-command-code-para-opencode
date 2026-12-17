@@ -1,0 +1,321 @@
+name: Segurança
+
+# Controles de segurança exigidos pelos revisores. É chamado pelo ci.yml (workflow_call) e roda sozinho toda
+# segunda-feira (avisos novos em dependências que não mudaram) e sob demanda. Só ferramentas livres e gratuitas,
+# sem conta e sem segredo. Binários baixados têm SHA-256 fixado; ações têm SHA de commit completo.
+# CodeQL NÃO está aqui de propósito: o repositório já usa a "configuração padrão" do CodeQL (Settings > Code
+# security), que analisa javascript-typescript em PR, push e agenda. Um workflow avançado de CodeQL conflita
+# com ela (o envio do SARIF é recusado). O bloqueio de merge por achados do CodeQL vem da regra
+# `code_scanning` dos rulesets. Veja docs/referencia/esteira-ci.md.
+# Não define `concurrency` aqui: ao ser chamado, o grupo do chamador vale, e um grupo próprio com o mesmo
+# nome travaria a execução.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions: {}
+
+env:
+  # Versões e somas de verificação conferidas em 2026-12-17 contra as páginas oficiais de release.
+  GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+  OSV_URL: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64
+  OSV_SHA256: 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
+  TRIVY_URL: https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+  ACTIONLINT_URL: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  SEMGREP_IMAGE: docker.io/semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+
+jobs:
+  semgrep:
+    name: SAST (Semgrep OSS, p/typescript + p/security-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Imagem oficial fixada por digest; regras públicas do registro, sem conta e sem telemetria.
+      - name: Rodar o Semgrep
+        id: semgrep
+        run: |
+          rc=0
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" \
+            semgrep scan --config p/typescript --config p/security-audit \
+              --metrics=off --error --sarif --output semgrep.sarif \
+              --exclude node_modules --exclude coverage --exclude reports \
+              src scripts || rc=$?
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+
+      - name: Enviar para a aba Security
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      - name: Guardar o SARIF
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-semgrep
+          path: semgrep.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Falhar se houver achado
+        if: ${{ steps.semgrep.outputs.rc != '0' }}
+        env:
+          CODIGO: ${{ steps.semgrep.outputs.rc }}
+        run: |
+          echo "::error::Semgrep terminou com código ${CODIGO}. Veja o SARIF do job."
+          exit 1
+
+  segredos:
+    name: segredos e dados pessoais (gitleaks, histórico inteiro)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Baixar o código e todo o histórico
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Instalar o gitleaks (SHA-256 conferido)
+        run: .github/scripts/install-tool.sh "$GITLEAKS_URL" "$GITLEAKS_SHA256" tar.gz gitleaks
+
+      - name: Rodar o gitleaks sobre o histórico, com saída redigida
+        id: gitleaks
+        run: |
+          rc=0
+          gitleaks git --config .gitleaks.toml --redact --no-banner \
+            --report-format sarif --report-path gitleaks.sarif --exit-code 1 . || rc=$?
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+
+      - name: Caminho de home e e-mail pessoais
+        run: .github/scripts/check-personal-data.sh
+
+      - name: Enviar para a aba Security
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('gitleaks.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      - name: Falhar se houver segredo
+        if: ${{ steps.gitleaks.outputs.rc != '0' }}
+        env:
+          CODIGO: ${{ steps.gitleaks.outputs.rc }}
+        run: |
+          echo "::error::gitleaks terminou com código ${CODIGO}. O relatório é redigido; rode localmente para ver o arquivo e o commit."
+          exit 1
+
+  dependencias:
+    name: dependências (lockfile, audit, assinaturas, OSV, Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+
+      - name: "Lockfile: origem, integridade e scripts de instalação"
+        run: node scripts/check-lockfile.ts
+
+      - name: Assinaturas e proveniência dos pacotes (npm audit signatures)
+        run: npm audit signatures
+
+      # Política: produção (zod, jsonc-parser) não admite nenhum aviso; no total, nenhum crítico. Avisos de nível
+      # alto ou moderado na cadeia de desenvolvimento aparecem como alerta e são tratados pelo OSV-Scanner
+      # com exceções que expiram (osv-scanner.toml). Detalhes em docs/referencia/esteira-ci.md.
+      - name: npm audit
+        run: |
+          npm audit --omit=dev --audit-level=low
+          npm audit --audit-level=critical
+          npm audit --audit-level=high || echo "::warning::npm audit encontrou aviso alto na cadeia de desenvolvimento (veja docs/referencia/esteira-ci.md)."
+
+      - name: Instalar o OSV-Scanner (SHA-256 conferido)
+        run: .github/scripts/install-tool.sh "$OSV_URL" "$OSV_SHA256" bin osv-scanner
+
+      - name: OSV-Scanner sobre o lockfile
+        id: osv
+        run: |
+          rc=0
+          osv-scanner scan source --config osv-scanner.toml -L package-lock.json \
+            --format sarif --output-file osv.sarif || rc=$?
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar o Trivy (SHA-256 conferido)
+        run: .github/scripts/install-tool.sh "$TRIVY_URL" "$TRIVY_SHA256" tar.gz trivy
+
+      - name: Trivy (vulnerabilidades, segredos e configuração)
+        id: trivy
+        run: |
+          rc=0
+          trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --no-progress \
+            --skip-dirs node_modules,coverage,reports,.stryker-tmp,.codegraph \
+            --format sarif --output trivy.sarif --exit-code 1 . || rc=$?
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+
+      - name: Enviar OSV para a aba Security
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('osv.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: osv.sarif
+          category: osv-scanner
+
+      - name: Enviar Trivy para a aba Security
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('trivy.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+
+      - name: Guardar os SARIF
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-dependencias
+          path: |
+            osv.sarif
+            trivy.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Falhar se OSV ou Trivy acharam algo
+        if: ${{ steps.osv.outputs.rc != '0' || steps.trivy.outputs.rc != '0' }}
+        env:
+          OSV: ${{ steps.osv.outputs.rc }}
+          TRIVY: ${{ steps.trivy.outputs.rc }}
+        run: |
+          echo "::error::OSV-Scanner terminou com ${OSV} e Trivy com ${TRIVY}. Veja os SARIF do job."
+          exit 1
+
+  revisao-de-dependencias:
+    name: revisão de dependências do PR
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Compara o grafo do PR com o da base: só barra o que o PR ACRESCENTA. Usa o grafo de dependências do
+      # GitHub (grátis em repositório público; em privado exige GitHub Advanced Security).
+      - name: Dependency Review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: never
+
+  licencas-e-sbom:
+    name: licenças e SBOM (CycloneDX)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+        with:
+          cache: 'false'
+
+      - name: Licenças compatíveis com a AGPL-3.0
+        run: node scripts/check-licenses.ts
+
+      # `npm sbom` vem com o npm e lê o lockfile: sem ferramenta extra para confiar.
+      - name: Gerar o SBOM CycloneDX
+        run: |
+          npm sbom --sbom-format cyclonedx --package-lock-only > sbom.cdx.json
+          node -e "const b=JSON.parse(require('fs').readFileSync('sbom.cdx.json','utf8')); if(b.bomFormat!=='CycloneDX'||!Array.isArray(b.components)||b.components.length<2){console.error('SBOM inválido');process.exit(1)} console.log('SBOM com '+b.components.length+' componentes')"
+
+      - name: Guardar o SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          retention-days: 90
+
+  workflows:
+    name: análise dos workflows (actionlint + zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar o actionlint (SHA-256 conferido)
+        run: .github/scripts/install-tool.sh "$ACTIONLINT_URL" "$ACTIONLINT_SHA256" tar.gz actionlint
+
+      # O actionlint chama o shellcheck (já presente nos runners) para os blocos `run:`.
+      - name: actionlint
+        run: actionlint -color
+
+      - name: shellcheck dos scripts da esteira
+        run: shellcheck .github/scripts/*.sh
+
+      # zizmor com versão e hashes fixados em .github/requirements/zizmor.txt (o python3 do runner basta).
+      - name: Instalar o zizmor (com conferência de hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zizmor-venv"
+          "$RUNNER_TEMP/zizmor-venv/bin/pip" install --no-deps --require-hashes --only-binary=:all: \
+            -r .github/requirements/zizmor.txt
+          echo "$RUNNER_TEMP/zizmor-venv/bin" >> "$GITHUB_PATH"
+
+      - name: zizmor
+        id: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          zizmor --format sarif --persona regular .github > zizmor.sarif || rc=$?
+          zizmor --format plain --persona regular .github || true
+          echo "rc=${rc}" >> "$GITHUB_OUTPUT"
+
+      - name: Enviar para a aba Security
+        if: ${{ !cancelled() && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('zizmor.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+
+      - name: Falhar se o zizmor achou algo
+        if: ${{ steps.zizmor.outputs.rc != '0' }}
+        env:
+          CODIGO: ${{ steps.zizmor.outputs.rc }}
+        run: |
+          echo "::error::zizmor terminou com código ${CODIGO}."
+          exit 1

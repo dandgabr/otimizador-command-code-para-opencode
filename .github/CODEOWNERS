@@ -1,0 +1,22 @@
+# Dono de cada área. Com a regra "exigir revisão de quem é dono do código" (rulesets), o PR só entra com a
+# aprovação de quem aparece aqui. A última linha que casar vale.
+# Se o dono for a única pessoa com escrita, veja o aviso sobre aprovação do próprio PR em
+# docs/guias/politica-de-branches.md.
+
+*                       @dandgabr
+
+/src/core/              @dandgabr
+/src/adapters/          @dandgabr
+/src/plugin/            @dandgabr
+/.github/               @dandgabr
+/scripts/               @dandgabr
+/SECURITY.md            @dandgabr
+/LICENSE                @dandgabr
+/CODE_OF_CONDUCT.md     @dandgabr
+/package.json           @dandgabr
+/package-lock.json      @dandgabr
+/.gitleaks.toml         @dandgabr
+/osv-scanner.toml       @dandgabr
+/eslint.config.js       @dandgabr
+/stryker.config.json    @dandgabr
+/vitest.config.ts       @dandgabr

@@ -1,0 +1,26 @@
+name: Vulnerabilidade de segurança (use o canal privado)
+description: NÃO descreva a falha aqui. Este formulário só aponta para o relato privado.
+title: 'segurança: pedido de canal privado'
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Pare: issue pública não é o lugar
+
+        Detalhes de uma vulnerabilidade em issue pública expõem todos os usuários antes da correção.
+
+        **Faça isto:** abra um [aviso privado de vulnerabilidade](https://github.com/dandgabr/otimizador-command-code-para-opencode/security/advisories/new). Só você e quem mantém o projeto veem o conteúdo. Detalhes, prazos e escopo no [SECURITY.md](https://github.com/dandgabr/otimizador-command-code-para-opencode/blob/main/SECURITY.md).
+
+        Se o link acima não funcionar para você, use este formulário **sem nenhum detalhe técnico** e peça um canal privado. A issue será ocultada ou fechada e a conversa continuará em privado.
+  - type: checkboxes
+    id: confirmacao
+    attributes:
+      label: Confirmação
+      options:
+        - label: Entendo que não devo colocar passos de exploração, chaves, logs nem prova de conceito nesta issue pública.
+          required: true
+  - type: input
+    id: area
+    attributes:
+      label: Área afetada (uma frase, sem detalhe de exploração)
+      placeholder: 'Exemplo: tratamento da chave da API'

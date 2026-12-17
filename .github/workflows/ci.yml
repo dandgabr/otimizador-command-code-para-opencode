@@ -1,0 +1,134 @@
+name: CI
+
+# Porta única de entrada: roda o caderno de testes (docs/testes.md), chama os controles de segurança e a
+# mutação como workflows reutilizáveis e termina no job `required-checks`, o ÚNICO status exigido pelas regras
+# de branch. Nenhum job usa segredo nem credencial da Command Code: tudo roda com fetch e ctx falsos.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verificar:
+    name: verificar (node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # O package.json exige node >=26 e o 26 é a linha LTS atual. Se o `engines` passar a aceitar
+        # mais de uma linha, acrescente aqui.
+        node: ['26']
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Nenhuma credencial da Command Code no ambiente
+        run: |
+          if [ -n "${CMD_API_KEY:-}" ]; then
+            echo "::error::CMD_API_KEY não pode existir na CI: os testes usam fetch e ctx falsos."
+            exit 1
+          fi
+
+      - name: Tipos (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Lint (eslint com typescript-eslint estrito e eslint-plugin-security)
+        run: npm run lint
+
+      - name: Testes com cobertura de 100% em src/** (unitário, propriedades, contrato, integração)
+        run: npm run test:cov
+
+      - name: Pacotes e licenças do próprio repositório (scripts de verificação)
+        run: |
+          node scripts/check-lockfile.ts
+          node scripts/check-licenses.ts
+
+  fusos:
+    name: fusos horários (UTC, São Paulo, Nova York, Lisboa)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+
+      - name: Suíte inteira sob cada TZ (npm run test:tz)
+        run: npm run test:tz
+
+  desempenho:
+    name: desempenho (resolve p99 < 2 ms)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+
+      # Sozinho no job, sem as outras suítes disputando CPU, para o p99 não oscilar à toa.
+      - name: Teste de desempenho isolado
+        run: npx vitest run tests/unit/resolve-performance.test.ts
+
+  seguranca:
+    name: seguranca
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/security.yml
+
+  mutacao:
+    name: mutacao
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mutation.yml
+
+  required-checks:
+    # Nome ESTÁVEL: é o contexto exigido em .github/rulesets/main-protection.json. Não renomeie sem
+    # atualizar o ruleset. `skipped` é aceito porque alguns jobs só existem em certos eventos
+    # (dependency-review só em pull_request).
+    name: required-checks
+    if: ${{ always() }}
+    needs: [verificar, fusos, desempenho, seguranca, mutacao]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Todos os jobs obrigatórios passaram?
+        env:
+          RESULTADOS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultados: ${RESULTADOS}"
+          for r in ${RESULTADOS}; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::Há job obrigatório com resultado '${r}'."; exit 1 ;;
+            esac
+          done

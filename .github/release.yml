@@ -1,0 +1,25 @@
+# Notas de release geradas pelo GitHub (https://docs.github.com/pt/repositories/releasing-projects-on-github/automatically-generated-release-notes).
+# As categorias seguem as labels sugeridas em docs/guias/politica-de-branches.md.
+changelog:
+  exclude:
+    labels:
+      - ignorar-nas-notas
+    authors:
+      - dependabot[bot]
+  categories:
+    - title: Mudanças que quebram compatibilidade
+      labels: [breaking]
+    - title: Segurança
+      labels: [seguranca, security]
+    - title: Novidades
+      labels: [funcionalidade, enhancement]
+    - title: Correções
+      labels: [bug]
+    - title: Desempenho
+      labels: [desempenho]
+    - title: Documentação
+      labels: [documentacao, documentation]
+    - title: Dependências e esteira
+      labels: [dependencies, github-actions, esteira]
+    - title: Outras mudanças
+      labels: ['*']

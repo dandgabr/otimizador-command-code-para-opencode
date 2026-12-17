@@ -1,0 +1,62 @@
+name: Funcionalidade
+description: Propor uma funcionalidade nova ou uma mudança de comportamento.
+title: 'feat: '
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mudanças grandes (novo modo, nova fonte de dados, mudança no cálculo do piso) começam por aqui, antes do código. As decisões já tomadas estão em [docs/decisoes.md](https://github.com/dandgabr/otimizador-command-code-para-opencode/blob/main/docs/decisoes.md). Não cole chaves nem prompts reais.
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema você quer resolver?
+      description: Descreva a situação e o que dói hoje, não a solução.
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Proposta
+      description: O que o plugin deveria fazer. Um exemplo concreto vale mais que uma definição.
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
+      description: Inclusive "usar a configuração atual" e "não fazer nada".
+  - type: dropdown
+    id: custo
+    attributes:
+      label: Impacto em custo (créditos do plano)
+      options:
+        - Nenhum
+        - Reduz o gasto
+        - Pode aumentar o gasto
+        - Não sei
+    validations:
+      required: true
+  - type: dropdown
+    id: seguranca
+    attributes:
+      label: Impacto em segurança e privacidade
+      description: Mexe na chave, em hosts permitidos, em política de gasto, no que vai para o classificador ou no que é gravado em disco?
+      options:
+        - Não mexe nisso
+        - Mexe; explico abaixo
+        - Não sei
+    validations:
+      required: true
+  - type: textarea
+    id: impacto-detalhe
+    attributes:
+      label: Detalhes do impacto em custo ou segurança (se houver)
+  - type: checkboxes
+    id: confirmacoes
+    attributes:
+      label: Confirmações
+      options:
+        - label: Não há chave, prompt ou dado pessoal neste texto.
+          required: true
+        - label: Posso ajudar a implementar ou testar (opcional, não bloqueia).

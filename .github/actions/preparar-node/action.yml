@@ -1,0 +1,28 @@
+name: Preparar Node e dependências
+description: >-
+  Instala o Node e as dependências a partir do lockfile, sem executar scripts de instalação de terceiros.
+  O checkout fica no workflow chamador, para que `persist-credentials: false` seja visível em cada um.
+
+inputs:
+  node-version:
+    description: Versão do Node (o package.json exige 26 ou mais novo).
+    required: false
+    default: '26'
+  cache:
+    description: Guardar o cache de download do npm (só leitura de pacotes públicos, chaveado pelo lockfile).
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Instalar o Node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+        cache: ${{ inputs.cache == 'true' && 'npm' || '' }}
+
+    - name: Instalar dependências do lockfile (sem scripts de instalação)
+      shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund

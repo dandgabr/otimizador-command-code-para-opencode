@@ -1,0 +1,54 @@
+name: Scorecard
+
+# OpenSSF Scorecard: nota de práticas de segurança do repositório (branch protection, pinagem, revisão etc.).
+# Roda na branch padrão, nunca em PR. Resultados vão para a aba Security e para o selo do README.
+
+on:
+  schedule:
+    - cron: '29 7 * * 3'
+  push:
+    branches: [main]
+  branch_protection_rule:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analise:
+    name: Scorecard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+      id-token: write # publicar o resultado no OpenSSF (selo); só neste job
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rodar o Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: resultados.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Guardar o SARIF
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-scorecard
+          path: resultados.sarif
+          retention-days: 30
+
+      - name: Enviar para a aba Security
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: resultados.sarif
+          category: scorecard

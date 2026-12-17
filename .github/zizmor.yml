@@ -1,0 +1,6 @@
+# Configuração do zizmor (https://docs.zizmor.sh/configuration/).
+rules:
+  self-repository:
+    # Sugere a sintaxe `$/…` para ações e workflows locais. Mantemos `./…`, que é a forma documentada de longa
+    # data e entendida por actionlint e pelas outras ferramentas.
+    disable: true
