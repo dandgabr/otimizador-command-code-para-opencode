@@ -1,4 +1,4 @@
-# commandcode-router
+# Roteador do Command Code para Open Code
 
 [![CI](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/ci.yml)
 [![Segurança](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/dandgabr/otimizador-command-code-para-opencode/actions/workflows/security.yml)
