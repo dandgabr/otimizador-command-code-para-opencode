@@ -16,7 +16,8 @@ Quem assina um plano da Command Code gasta créditos, não dólares, e cada mode
 - Cria o modelo virtual `commandcode/roteamento`, com três variantes: `economia`, `equilibrio` e `qualidade`. Escolher esse modelo liga o roteamento.
 - Para cada tarefa, estima a faixa de complexidade (1 a 4) e a categoria (bug, refatoração, segurança etc.) com regras locais. Só quando as regras ficam em dúvida consulta um classificador LLM barato, uma vez por tarefa.
 - Escolhe o modelo de menor custo em créditos do plano cujo score de qualidade para a categoria alcança o piso da faixa.
-- Respeita qualquer outro modelo que você fixe: se você escolheu `commandcode/claude-sonnet-5-5`, ele não mexe.
+- Pode trocar automaticamente de modelo se a resposta demorar a começar ou o provedor informar sobrecarga. O roteador cancela a primeira chamada e faz uma tentativa com o próximo modelo elegível. [Ativar e ajustar os prazos](docs/guias/configuracao.md#ativar-a-troca-automática-por-demora)
+- A escolha manual de um modelo fixa a geração principal. Se o modo de cota GOAT estiver ativo, a checagem de cota também se aplica à escolha manual.
 - Manda título de sessão, compactação e geração auxiliar para o modelo mais barato do plano, em qualquer modo.
 - Não gasta fora do plano por decisão própria. O modo on-demand vem desligado e, por enquanto, nenhuma configuração o libera. Créditos avulsos na conta não mudam isso.
 
@@ -66,6 +67,7 @@ O raciocínio completo, com os números de cada etapa, está em [Como o roteador
 | Se você quer... | Leia |
 |---|---|
 | Rodar pela primeira vez | [Tutorial](docs/tutorial-primeira-execucao.md) |
+| Ativar a troca automática ou limitar o uso à cota GOAT | [Guia de configuração](docs/guias/configuracao.md#ativar-a-troca-automática-por-demora) |
 | Ajustar perfil, pool de modelos ou classificador | [Guia de configuração](docs/guias/configuracao.md) |
 | Instalar a partir do código-fonte | [Guia de instalação local](docs/guias/instalacao-local.md) |
 | Descobrir por que ele escolheu um modelo ou não funcionou | [Guia de diagnóstico](docs/guias/diagnostico.md) |
