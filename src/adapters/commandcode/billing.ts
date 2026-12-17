@@ -21,6 +21,14 @@ export const creditsSchema = z.looseObject({
     .nullish(),
 });
 
+const quotaCreditsSchema = creditsSchema.extend({
+  credits: z.looseObject({
+    monthlyCredits: z.number(),
+    purchasedCredits: z.number(),
+    freeCredits: z.number(),
+  }),
+});
+
 /** Resposta de `GET /v1/billing/subscriptions`. */
 export const subscriptionSchema = z.looseObject({
   success: z.boolean().optional(),
@@ -64,13 +72,18 @@ const toWindow = (w: z.infer<typeof windowSchema> | null | undefined): WindowUsa
  * @param creditsJson - Corpo de `/v1/billing/credits`.
  * @param subscriptionJson - Corpo de `/v1/billing/subscriptions`.
  * @param nowMs - Instante da leitura.
+ * @param quotaOnly - Exige os três saldos explícitos na resposta.
  * @returns O estado; `planId` só vem preenchido se a assinatura estiver ativa.
  * @throws {z.ZodError} Se a resposta de créditos não tiver o formato mínimo.
  */
-export function parseAccount(creditsJson: unknown, subscriptionJson: unknown, nowMs: number): AccountState {
-  const c = creditsSchema.parse(creditsJson);
+export function parseAccount(creditsJson: unknown, subscriptionJson: unknown, nowMs: number, quotaOnly = false): AccountState {
+  const c = (quotaOnly ? quotaCreditsSchema : creditsSchema).parse(creditsJson);
+  const exceeded = c.windowLimits?.['exceeded'];
+  if (quotaOnly && exceeded !== undefined && exceeded !== null && exceeded !== false) {
+    throw new Error('billing reportou limite excedido');
+  }
   const s = subscriptionSchema.safeParse(subscriptionJson);
-  const sub = s.success ? s.data.data : undefined;
+  const sub = s.success && s.data.success !== false ? s.data.data : undefined;
   return {
     planId: sub !== undefined && sub !== null && ACTIVE_STATUSES.has(sub.status) ? sub.planId : undefined,
     monthlyCredits: c.credits.monthlyCredits,
@@ -94,10 +107,11 @@ export const ACCOUNT_API = 'https://api.commandcode.ai';
  * @param apiKey - Chave da Command Code; enviada só ao host da allowlist.
  * @param nowMs - Instante da leitura.
  * @param fetchImpl - `fetch` injetável.
+ * @param quotaOnly - Exige os três saldos explícitos na resposta.
  * @returns O estado da conta.
  * @throws {Error} Em falha de rede, status não-2xx ou formato inesperado (a mensagem não contém a chave).
  */
-export async function fetchAccount(apiKey: string, nowMs: number, fetchImpl?: typeof fetch): Promise<AccountState> {
+export async function fetchAccount(apiKey: string, nowMs: number, fetchImpl?: typeof fetch, quotaOnly = false): Promise<AccountState> {
   const opts = {
     allowedHosts: COMMANDCODE_HOSTS,
     headers: { authorization: `Bearer ${apiKey}` },
@@ -117,5 +131,5 @@ export async function fetchAccount(apiKey: string, nowMs: number, fetchImpl?: ty
       return undefined;
     }
   };
-  return parseAccount(parse(credits.text), sub.ok ? parse(sub.text) : undefined, nowMs);
+  return parseAccount(parse(credits.text), sub.ok ? parse(sub.text) : undefined, nowMs, quotaOnly);
 }

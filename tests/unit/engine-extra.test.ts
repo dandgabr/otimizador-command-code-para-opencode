@@ -420,3 +420,30 @@ describe('Engine: vários candidatos on-demand', () => {
     expect((await h.engine.resolve(route('c')))?.id).toBe('claude-fable-5-2');
   });
 });
+
+describe('Engine: prazo e alternativas de latência', () => {
+  const failover = { ...DEFAULT_CONFIG.failover, enabled: true };
+
+  it('usa prazo complexo para Plan e ignora amostra com mais de 30 minutos', async () => {
+    const h = make({}, { failover });
+    expect(h.engine.firstResponseTimeout('ausente')).toBe(15_000);
+    h.engine.observeLatency(DEEPSEEK.id, 500);
+    h.setNow('2026-12-19T12:31:00Z');
+    prompt(h, 's1', 'liste todas as opções');
+    await h.engine.resolve({ ...route(), agent: 'plan' });
+    expect(h.engine.firstResponseTimeout('s1')).toBe(30_000);
+  });
+
+  it('seleciona alternativa sem variante mesmo sem uma tarefa registrada', () => {
+    const h = make({ models: () => [DEEPSEEK, { ...HAIKU, variants: [] }] }, { failover });
+    expect(h.engine.afterSlowResponse('ausente', DEEPSEEK.id, 15000, 'tempo limite', true)).toEqual({ id: HAIKU.id });
+  });
+
+  it('não recorre ao modelo de emergência quando não sobra alternativa', async () => {
+    const h = make({}, { failover, pool: [HAIKU.id] });
+    prompt(h, 's1', 'liste as letras A e B');
+    expect((await h.engine.resolve(route()))?.id).toBe(HAIKU.id);
+    expect(h.engine.afterSlowResponse('s1', HAIKU.id, 15000, 'tempo limite', true)).toBeUndefined();
+    expect(h.engine.inCooldown(HAIKU.id)).toBe(true);
+  });
+});

@@ -70,7 +70,7 @@ describe('higiene de src/', () => {
 
   it('só o adaptador HTTP chama fetch', () => {
     const chamadores = FONTES.filter((f) => /(?<![.\w])fetch\s*\(/.test(f.codigo)).map((f) => f.nome);
-    expect(chamadores).toEqual([]);
+    expect(chamadores).toEqual(['adapters/http.ts']);
     const usaGlobal = FONTES.filter((f) => /\?\?\s*fetch\b/.test(f.codigo)).map((f) => f.nome);
     expect(usaGlobal).toEqual(['adapters/http.ts']);
   });

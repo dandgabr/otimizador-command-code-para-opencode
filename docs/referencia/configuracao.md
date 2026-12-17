@@ -21,6 +21,10 @@ Releitura: a cada 60 segundos, sem reiniciar. Exceções em [Guia de configuraç
 |---|---|---|---|---|
 | `profile` | `"economia"` \| `"equilibrio"` \| `"qualidade"` | `"equilibrio"` | | Perfil quando a variante do modelo `roteamento` não escolhe um |
 | `onDemand` | `"never"` \| `"confirm"` \| `"auto"` | `"never"` | | Política de gasto fora do plano. Veja a nota abaixo |
+| `goatQuotaOnly` | booleano | `false` | | Confere o modelo e a cota GOAT antes de cada chamada do provider `commandcode` |
+| `failover.enabled` | booleano | `false` | | Permite uma tentativa com outro modelo se o primeiro demorar ou reportar sobrecarga |
+| `failover.firstResponseTimeoutMs.simple` | inteiro | `15000` | 100 a 300000 ms | Espera pelo início da resposta nas faixas 1–2 |
+| `failover.firstResponseTimeoutMs.complex` | inteiro | `30000` | 100 a 300000 ms | Espera pelo início da resposta nas faixas 3–4 |
 | `dailyOnDemandCapUsd` | número | `0` | 0 a 10000 | Teto diário em US$ para o on-demand. `0` desliga em qualquer modo |
 | `classifier` | objeto | veja abaixo | | Classificador LLM auxiliar |
 | `safeFallbackModel` | texto | `"claude-haiku-5-5"` | não vazio | Modelo usado quando o roteador está desligado ou não consegue decidir. É também o modelo-base do modelo virtual |
@@ -31,6 +35,10 @@ Releitura: a cada 60 segundos, sem reiniciar. Exceções em [Guia de configuraç
 | `telemetry` | objeto | `{ "logPrompts": false }` | | Veja abaixo |
 
 **Sobre `onDemand`.** Hoje só `"never"` tem efeito prático. `"confirm"` se comporta como `"never"` porque não há como perguntar ao usuário na interface. `"auto"` exige saber quanto já foi gasto hoje; esse registro ainda não existe, o plugin informa "desconhecido" e a política bloqueia (falha segura). Detalhes em [Custo, créditos e janelas](../explicacao/custo-e-janelas.md#gasto-fora-do-plano).
+
+Com `goatQuotaOnly: true`, apenas modelos incluídos no GOAT que também constam na [tabela de cotas do roteador](../../src/adapters/commandcode/allowance.ts) são elegíveis. Cada chamada ao provider `commandcode`, inclusive títulos, compactação e modelos escolhidos manualmente, consulta o billing com a credencial da própria requisição. O plugin exige saldo mensal positivo, margem nas janelas de 5 horas e semanal e saldo avulso zero para evitar que a API use créditos extras. O classificador LLM fica desligado. A verificação é local e antecede a chamada. A cobrança final e a recarga automática dependem das configurações da conta na Command Code.
+
+Com `failover.enabled: true`, o prazo começa após a checagem de cota, no envio da geração principal do modelo virtual. Texto ou o início de uma chamada de ferramenta encerra a espera. Se o modelo expirar ou reportar sobrecarga antes disso, o roteador o retira da seleção por 5 minutos e tenta uma vez o próximo modelo do plano. A cota é verificada novamente. O tempo observado em chamadas reais serve como critério de desempate por até 30 minutos. Use `/router why` para ver o motivo da troca. Cancelar a conexão local não confirma se o provedor interrompeu a geração ou a cobrança.
 
 ### `classifier`
 

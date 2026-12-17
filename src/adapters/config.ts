@@ -17,6 +17,14 @@ export const DEFAULT_POOL: readonly string[] = [
 export const configSchema = z.strictObject({
   profile: z.enum(['economia', 'equilibrio', 'qualidade']).default('equilibrio'),
   onDemand: z.enum(['never', 'confirm', 'auto']).default('never'),
+  goatQuotaOnly: z.boolean().default(false),
+  failover: z.strictObject({
+    enabled: z.boolean().default(false),
+    firstResponseTimeoutMs: z.strictObject({
+      simple: z.number().int().min(100).max(300_000).default(15_000),
+      complex: z.number().int().min(100).max(300_000).default(30_000),
+    }).prefault({}),
+  }).prefault({}),
   dailyOnDemandCapUsd: z.number().min(0).max(10_000).default(0),
   classifier: z
     .strictObject({
