@@ -78,7 +78,9 @@ Para restringir as chamadas da Command Code aos modelos elegíveis com cota conf
 { "goatQuotaOnly": true }
 ```
 
-O plugin consulta a cota antes de cada chamada, inclusive na segunda tentativa. O modo exige saldo mensal, margem nas janelas de 5 horas e semanal e saldo avulso zero. Se a cota não puder ser confirmada ou não houver margem, a chamada é bloqueada. O classificador auxiliar fica desligado. Veja [os requisitos do modo GOAT](../referencia/configuracao.md#chaves).
+O plugin consulta a cota nas chamadas roteadas e auxiliares, inclusive na segunda tentativa. O modo exige saldo mensal, margem nas janelas de 5 horas e semanal e saldo avulso zero. Se a cota não puder ser confirmada ou não houver margem, a chamada é bloqueada. O classificador auxiliar fica desligado.
+
+Se você fixar um modelo fora de `roteamento` na sessão principal, o provedor decide se aceita aquela geração. Ela pode usar créditos avulsos conforme as configurações da conta. Veja [os requisitos do modo GOAT](../referencia/configuracao.md#chaves).
 
 ## Desligar o classificador LLM
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { Plugin } from '@opencode/plugin';
+import type { Model, Plugin } from '@opencode/plugin';
 import { createQualityLookup, type QualityLookup } from '../adapters/benchmarks/manual.ts';
 import { CircuitBreaker } from '../adapters/breaker.ts';
 import { creditFactorFor } from '../adapters/commandcode/allowance.ts';
@@ -155,20 +155,37 @@ const plugin: Plugin.Plugin = {
       await Promise.allSettled([refreshKnown(), refreshBilling()]);
       await refreshCatalog(); // depende do plano lido no billing
     };
-    const checkQuota = async (request: Request): Promise<Response | undefined> => {
+    const directPrimaryModels = new Map<string, string>();
+    let qualityUnavailable = false;
+    const checkQuota = async (e: {
+      request: Request;
+      kind: string;
+      model: Model.Ref;
+      sessionID: Parameters<typeof ctx.session.get>[0]['sessionID'];
+    }): Promise<Response | undefined> => {
       if (!loaded.config.goatQuotaOnly) return undefined;
 
+      const { request } = e;
       let reason: string;
       try {
         const url = new URL(request.url);
         const payload: unknown = await request.clone().json();
         const id = typeof payload === 'object' && payload !== null && 'model' in payload ? payload.model : undefined;
+        const validDestination = url.origin === ACCOUNT_API && url.search === '' && url.pathname.startsWith('/provider/v1/');
+        if (validDestination && e.kind === 'primary' && typeof id === 'string' &&
+            e.model.id !== ROUTING_MODEL_ID &&
+            (qualityUnavailable || directPrimaryModels.get(e.sessionID) === e.model.id)) {
+          const session = await ctx.session.get({ sessionID: e.sessionID }).catch(() => undefined);
+          if (session?.model?.id === e.model.id && session.model.providerID === e.model.providerID && session.parentID === undefined) {
+            return undefined;
+          }
+        }
         const now = Date.now();
         // A decisão do motor pode vir do cache ou do fallback. A requisição
         // só sai após a checagem do modelo efetivo e do saldo atual.
         await refreshCatalog();
         const model = models.find((entry) => entry.id === id);
-        if (url.origin !== ACCOUNT_API || url.search !== '' || !url.pathname.startsWith('/provider/v1/') || catalogGoatOnly !== true || catalogReadAt === undefined || now - catalogReadAt >= CATALOG_TTL_MS || model === undefined) {
+        if (!validDestination || catalogGoatOnly !== true || catalogReadAt === undefined || now - catalogReadAt >= CATALOG_TTL_MS || model === undefined) {
           reason = 'modelo sem cota GOAT confirmada no catálogo.';
         } else {
           const key = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1] ?? request.headers.get('x-api-key');
@@ -198,7 +215,7 @@ const plugin: Plugin.Plugin = {
       if (e.response !== undefined) return;
       const sessionID = String(e.sessionID);
       const attempt = attempts.get(sessionID);
-      const denial = await checkQuota(e.request);
+      const denial = await checkQuota(e);
       if (denial !== undefined) {
         e.response = denial;
         return;
@@ -248,6 +265,7 @@ const plugin: Plugin.Plugin = {
     try {
       quality = loadQuality();
     } catch {
+      qualityUnavailable = true;
       return; // sem tabela de qualidade o roteador não decide; o OpenCode segue normal
     }
 
@@ -350,6 +368,9 @@ const plugin: Plugin.Plugin = {
         try {
           const sessionID = String(e.sessionID);
           if (e.kind === 'primary') {
+            // Registra a seleção original antes que a resolução possa trocar o modelo virtual.
+            if (e.model.id === ROUTING_MODEL_ID) directPrimaryModels.delete(sessionID);
+            else directPrimaryModels.set(sessionID, e.model.id);
             const prompt = pendingPrompts.get(sessionID);
             pendingPrompts.delete(sessionID);
             if (prompt !== undefined && prompt.expiresAt > Date.now() && e.model.id === ROUTING_MODEL_ID) {
@@ -399,6 +420,7 @@ const plugin: Plugin.Plugin = {
 
     await ctx.session.hook('experimental.idle', (e) => {
       const sessionID = String(e.sessionID);
+      directPrimaryModels.delete(sessionID);
       attempts.get(sessionID)?.controller.abort();
       attempts.delete(sessionID);
     });
@@ -439,6 +461,7 @@ const plugin: Plugin.Plugin = {
     return () => {
       clearInterval(timer);
       pendingPrompts.clear();
+      directPrimaryModels.clear();
       for (const attempt of attempts.values()) attempt.controller.abort();
       attempts.clear();
     };

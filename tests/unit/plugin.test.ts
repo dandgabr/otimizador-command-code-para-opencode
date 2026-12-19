@@ -166,6 +166,74 @@ describe('plugin: uso exclusivo da cota GOAT', () => {
   const credits = (balance = 10, fiveHour: unknown = available, weekly: unknown = available, purchasedCredits = 0, freeCredits = 0): Response =>
     jsonResponse({ credits: { monthlyCredits: balance, purchasedCredits, freeCredits }, windowLimits: { fiveHour, weekly } });
 
+  it('deixa o OpenCode enviar a geração principal do modelo fixado na sessão', async () => {
+    writeConfig('{ "goatQuotaOnly": true, "failover": { "enabled": true } }');
+    const model = { providerID: 'commandcode', id: 'deepseek/deepseek-v4-flash' };
+    const sessions = { s1: { model }, child: { model, parentID: 's1' }, other: { model: { ...model, providerID: 'outro' } } };
+    const b = await boot({ sessions });
+    for (const sessionID of ['s1', 'child', 'other', 'missing']) {
+      await b.hook('experimental.model.resolve')({ sessionID, kind: 'primary', model, agent: 'build' });
+    }
+    const send = async (sessionID: string, kind: string, id = model.id) => {
+      const event = { ...request(id), sessionID, kind, model: { ...model, id } };
+      await b.hook('http.request')(event);
+      return event.response;
+    };
+    expect(await send('s1', 'primary')).toBeUndefined();
+    expect(b.net.count('/billing/credits')).toBe(1);
+    for (const kind of ['title', 'compaction', 'generate']) {
+      expect(await send('s1', kind)).toMatchObject({ status: 403 });
+    }
+    expect(await send('s1', 'primary', 'outro-modelo')).toMatchObject({ status: 403 });
+    expect(await send('child', 'primary')).toMatchObject({ status: 403 });
+    expect(await send('other', 'primary')).toMatchObject({ status: 403 });
+    expect(await send('missing', 'primary')).toMatchObject({ status: 403 });
+    sessions.s1.model = { ...model, id: 'roteamento' };
+    expect(await send('s1', 'primary')).toMatchObject({ status: 403 });
+    expect(await send('s1', 'primary', 'roteamento')).toMatchObject({ status: 403 });
+    sessions.s1.model = model;
+    await b.hook('experimental.idle')({ sessionID: 's1' });
+    expect(await send('s1', 'primary')).toMatchObject({ status: 403 });
+  });
+
+  it('continua verificando a cota se a sessão fixar o modelo depois da resolução roteada', async () => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    const sessions = { s1: { model: { providerID: 'commandcode', id: 'roteamento' } } };
+    const b = await boot({ sessions });
+    const resolution = { sessionID: 's1', kind: 'primary', model: sessions.s1.model, agent: 'build' };
+    await b.hook('experimental.model.resolve')(resolution);
+    expect(resolution.model.id).not.toBe('roteamento');
+    sessions.s1.model = resolution.model;
+    const event = { ...resolution, ...request(resolution.model.id), model: resolution.model };
+    await b.hook('http.request')(event);
+    expect(event.response).toBeUndefined();
+    expect(b.net.count('/billing/credits')).toBe(2);
+  });
+
+  it('respeita a seleção direta quando a tabela de qualidade está indisponível', async () => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    sys.failQuality = true;
+    const model = { providerID: 'commandcode', id: 'deepseek/deepseek-v4-flash' };
+    const virtual = { ...model, id: 'roteamento' };
+    const b = await boot({ sessions: { s1: { model }, other: { model: virtual } } });
+    const manual = { ...request(model.id), sessionID: 's1', kind: 'primary', model };
+    const routed = { ...request(virtual.id), sessionID: 'other', kind: 'primary', model: virtual };
+    await b.hook('http.request')(manual);
+    await b.hook('http.request')(routed);
+    expect(manual.response).toBeUndefined();
+    expect(routed.response).toMatchObject({ status: 403 });
+  });
+
+  it('verifica a cota se a sessão estiver indisponível', async () => {
+    writeConfig('{ "goatQuotaOnly": true }');
+    const unconfirmed = await boot({ sessionGetThrows: true });
+    const id = 'deepseek/deepseek-v4-flash';
+    const event = { ...request(id), sessionID: 's1', kind: 'primary', model: { providerID: 'commandcode', id } };
+    await unconfirmed.hook('experimental.model.resolve')({ ...event, agent: 'build' });
+    await unconfirmed.hook('http.request')(event);
+    expect(await event.response?.text()).toContain('goat_quota_required');
+  });
+
   it('autoriza apenas um modelo com cota GOAT e consulta o saldo novamente na requisição', async () => {
     writeConfig('{ "goatQuotaOnly": true }');
     let balance = 10;

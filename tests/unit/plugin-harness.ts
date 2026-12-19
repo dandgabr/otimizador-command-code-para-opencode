@@ -70,7 +70,7 @@ export function fakeEditor(initial: Record<string, FakeModel>): { editor: unknow
 export interface CtxOptions {
   connection?: 'ok' | 'none' | 'throws' | 'not-key' | 'empty-key';
   models?: readonly { providerID?: string; id?: string; modelID?: string }[] | 'throws';
-  sessions?: Record<string, { model?: { id?: string }; parentID?: string }>;
+  sessions?: Record<string, { model?: { id?: string; providerID?: string }; parentID?: string }>;
   sessionGetThrows?: boolean;
 }
 
