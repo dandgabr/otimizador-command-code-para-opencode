@@ -6,7 +6,10 @@ import { loadConfig } from '../adapters/config.ts';
 import { readNotificationsSince } from '../adapters/notifications.ts';
 import { stateDir } from '../adapters/store.ts';
 
-const DEFAULT_CONFIG_PATH = join(process.env['XDG_CONFIG_HOME'] ?? join(homedir(), '.config'), 'opencode', 'commandcode-router.jsonc');
+const defaultConfigPath = (): string => {
+  const base = process.env['XDG_CONFIG_HOME'];
+  return join(base !== undefined && base !== '' ? base : join(homedir(), '.config'), 'opencode', 'commandcode-router.jsonc');
+};
 const DEFAULT_POLL_MS = 1500;
 const TOAST_DURATION_MS = 4000;
 const MAX_SEEN = 500;
@@ -41,7 +44,7 @@ const readConfigText = (path: string): string | undefined => {
  * @returns Definição compatível com `@opencode/plugin/tui`.
  */
 export function createTuiPlugin(opts: TuiPluginOptions = {}): Plugin.Definition {
-  const configPath = opts.configPath ?? DEFAULT_CONFIG_PATH;
+  const configPath = opts.configPath ?? defaultConfigPath();
   const dir = opts.dir ?? stateDir();
   const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
   const now = opts.now ?? Date.now;

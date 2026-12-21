@@ -88,4 +88,19 @@ describe('plugin TUI (toast)', () => {
     emitNotification(dir, { id: 'x', at: 10, title: 'T', message: 'M', variant: 'error' });
     expect(() => { tick?.(); }).not.toThrow();
   });
+
+  it('avalia XDG_CONFIG_HOME sob demanda (definido, vazio ou ausente)', () => {
+    const prev = process.env['XDG_CONFIG_HOME'];
+    try {
+      process.env['XDG_CONFIG_HOME'] = makeDir();
+      expect(createTuiPlugin().id).toBe('commandcode-router-tui');
+      process.env['XDG_CONFIG_HOME'] = '';
+      expect(createTuiPlugin().id).toBe('commandcode-router-tui');
+      delete process.env['XDG_CONFIG_HOME'];
+      expect(createTuiPlugin().id).toBe('commandcode-router-tui');
+    } finally {
+      if (prev === undefined) delete process.env['XDG_CONFIG_HOME'];
+      else process.env['XDG_CONFIG_HOME'] = prev;
+    }
+  });
 });
