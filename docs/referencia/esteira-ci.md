@@ -64,14 +64,14 @@ Estas regras valem para todos os workflows e são verificadas por `tests/unit/ci
 
 ## Política de vulnerabilidades em dependências
 
-O plugin tem duas dependências de produção (`zod`, `jsonc-parser`) e só usa `@opencode/plugin` como tipos (`import type`). Os avisos conhecidos estão todos na cadeia de **desenvolvimento**: `glob`, `minimatch`, `qs` e `tar`, dentro de `@opencode/plugin` e do Stryker. Por isso:
+O plugin tem duas dependências de produção (`zod`, `jsonc-parser`) e só usa `@opencode/plugin` como tipos (`import type`). Vulnerabilidades transitivas conhecidas na cadeia de **desenvolvimento** (`glob`, `minimatch`, `qs` e `tar`, dentro de `@opencode/plugin` e do Stryker) são mitigadas via `overrides` no `package.json`. Por isso:
 
 | Verificação | Regra |
 |---|---|
 | `npm audit --omit=dev --audit-level=low` | **Bloqueia** qualquer aviso em produção |
 | `npm audit --audit-level=critical` | **Bloqueia** aviso crítico em qualquer lugar |
-| `npm audit --audit-level=high` | Só **alerta** (o `tar` de desenvolvimento tem avisos altos sem correção compatível: o `pacote` exige `tar` 7) |
-| OSV-Scanner | **Bloqueia** qualquer aviso novo. Os 31 avisos conhecidos estão em [`osv-scanner.toml`](../../osv-scanner.toml), um a um, todos de pacote `dev`, com validade até **2027-03-31**. Vencida a data, voltam a falhar até alguém reavaliar |
+| `npm audit --audit-level=high` | Alerta na esteira caso surja aviso alto na cadeia de desenvolvimento |
+| OSV-Scanner | **Bloqueia** qualquer aviso novo. [`osv-scanner.toml`](../../osv-scanner.toml) não possui exceções ativas no momento (permanece disponível para exceções temporárias de até 90 dias em pacotes `dev`, se necessário) |
 | Trivy `fs` | **Bloqueia** gravidade alta ou crítica em produção (o Trivy ignora dependências de desenvolvimento por padrão), segredos e erros de configuração |
 | Dependency Review | **Bloqueia** em PR a entrada de dependência com gravidade alta ou maior |
 | `npm audit signatures` | **Bloqueia** se alguma assinatura ou proveniência de registro for inválida |

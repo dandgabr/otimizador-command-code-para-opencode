@@ -61,7 +61,7 @@ Modelo virtual `commandcode/roteamento`, criado pelo plugin com `model.transform
 **Estado.** Implementada. Detalhes em [Como o roteador decide](explicacao/como-o-roteador-decide.md) e [referência do `/router`](referencia/comandos-router.md).
 
 ## Riscos aceitos e notas
-- `@opencode/plugin` fica em `devDependencies` e é usado só com `import type`. O `npm audit` aponta avisos moderados em `glob` e `minimatch` dentro da cadeia dele; eles não entram no plugin em runtime.
+- `@opencode/plugin` fica em `devDependencies` e é usado só com `import type`. Os avisos transitivos de `glob`, `minimatch` e `tar` na cadeia dele (além de `minimatch` e `qs` no Stryker) são mitigados por `overrides` em `package.json`.
 - A API de plugins v2 é marcada como experimental. A versão dos tipos fica fixada em `2.5.1`, igual ao binário instalado.
 - Os fatores de cota por modelo (`planAllowanceUsd`) vêm de uma página não documentada e **não estão confirmados**. A tabela fica em `src/adapters/commandcode/allowance.ts` (`GOAT_ALLOWANCE_USD`, versão `2026-12-17`), versionada com o código. O arquivo `data/allowance-defaults.json` e o comando de calibração, previstos no plano, não existem.
 - Arena: atribuição CC-BY-4.0 obrigatória. Hoje consta no README e em `docs/explicacao/benchmarks.md`; a resposta de `/router why` ainda não a mostra. AA: só pela API, dentro de 100 requisições por dia.
