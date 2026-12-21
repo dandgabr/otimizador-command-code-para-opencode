@@ -61,7 +61,7 @@ Antes de comparar custo, um candidato precisa:
 - aceitar chamada de ferramentas;
 - ter contexto de pelo menos 60.000 tokens;
 - não estar excluído (`excludeModels`, ou marcado como indisponível por erro recente);
-- estar incluído no plano da conta (ou ter o on-demand liberado, o que hoje nunca acontece).
+- estar incluído no plano da conta (ou ter o on-demand liberado por `confirm` / `auto` dentro do teto diário).
 
 ## Passo 4: o custo
 
@@ -92,5 +92,4 @@ Título de sessão, compactação de contexto e geração de texto auxiliar não
 ## O que o roteador não faz
 
 - Não escolhe modelo de outros providers.
-- Não lê o conteúdo das respostas para avaliar se a tarefa deu certo; o sinal de fracasso vem do que você escreve ("não funcionou", pedido repetido).
-- Não aprende com o seu histórico ainda. As funções de ajuste existem no núcleo, mas não estão ligadas.
+- Não lê o conteúdo das respostas para avaliar se a tarefa deu certo; o sinal de fracasso vem do que você escreve ("não funcionou", pedido repetido) ou de lentidão/sobrecarga no failover. O histórico local (`quality-history.json`) guarda apenas contadores numéricos de sucesso/tentativas por par (modelo, categoria).

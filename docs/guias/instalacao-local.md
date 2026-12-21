@@ -1,6 +1,6 @@
 # Guia: instalar a partir do código-fonte
 
-Como colocar o plugin para rodar no OpenCode usando um clone local. Não há instalador, pacote no npm nem bundle copiado ainda (veja [limites conhecidos](../../README.md#limites-conhecidos)). Se você nunca rodou o plugin, o [tutorial](../tutorial-primeira-execucao.md) é um caminho mais guiado.
+Como colocar o plugin para rodar no OpenCode usando um clone local ou o pacote npm (a primeira publicação no npmjs.com ainda está pendente; veja [limites conhecidos](../../README.md#limites-conhecidos)). Se você nunca rodou o plugin, o [tutorial](../tutorial-primeira-execucao.md) é um caminho mais guiado.
 
 ## Requisitos
 
@@ -18,13 +18,18 @@ Como colocar o plugin para rodar no OpenCode usando um clone local. Não há ins
    npm install
    ```
 
-2. Crie `plugins/ccr.ts` no diretório de configuração do OpenCode. Esse diretório é `~/.config/opencode`, a menos que você use `OPENCODE_CONFIG_DIR`.
+2. Use o instalador da CLI `ccr` para criar `plugins/ccr.ts` (e `plugins/ccr-tui.ts` com `--tui`) no diretório de configuração do OpenCode (`~/.config/opencode`, ou `$XDG_CONFIG_HOME/opencode`):
 
-   ```ts
-   export { default } from '/caminho/absoluto/para/commandcode-router/src/plugin/index.ts';
+   ```bash
+   npm run ccr -- install --tui
    ```
 
-   Use caminho absoluto. Mover o clone depois exige editar esse arquivo.
+   Opções úteis:
+   - `--dry-run`: apenas mostra o que faria, sem escrever em disco.
+   - `--copy`: copia `src/` (ou `dist/` no pacote npm), `data/quality-manual.json`, `package.json` e o marcador `.ccr-managed` para `plugins/commandcode-router/` em vez de referenciar o clone (não copia `node_modules`).
+   - `--config-dir <dir>`: usa outro diretório de configuração do OpenCode.
+
+   Arquivos pré-existentes que não foram criados pelo roteador recebem backup `.bak` antes da sobrescrita; links simbólicos nos destinos são recusados.
 
 3. Reinicie o OpenCode.
 
@@ -50,9 +55,15 @@ O plugin só cria o modelo virtual se o provider `commandcode` estiver configura
 
 ## Desinstalar
 
-Apague `plugins/ccr.ts` (ou a entrada na lista `plugin`) e reinicie. Se alguma sessão antiga estava com `commandcode/roteamento` selecionado, escolha outro modelo; o modelo virtual deixa de existir sem o plugin.
+Use o desinstalador gerenciado:
 
-O que o plugin deixou em disco fica em `~/.local/state/commandcode-router/` (ou `$XDG_STATE_HOME/commandcode-router/`): o log `decisions.jsonl` e a chave local `hmac.key`. Pode apagar a pasta inteira. O arquivo `~/.config/opencode/commandcode-router.jsonc`, se você criou, também é seu para apagar. Nada mais foi escrito.
+```bash
+npm run ccr -- uninstall
+```
+
+Ele remove apenas `plugins/ccr.ts`, `plugins/ccr-tui.ts` e (se existir) `plugins/commandcode-router/` criados pelo roteador. Reinicie o OpenCode em seguida e troque o modelo em sessões que usavam `commandcode/roteamento`.
+
+O estado em disco fica em `~/.local/state/commandcode-router/` (ou `$XDG_STATE_HOME/commandcode-router/`): `decisions.jsonl`, `on-demand-ledger.json`, `quality-history.json`, `notifications.jsonl` e `hmac.key`. Pode apagar a pasta inteira. O arquivo `~/.config/opencode/commandcode-router.jsonc`, se você criou, também é seu para apagar.
 
 ## Atualizar
 

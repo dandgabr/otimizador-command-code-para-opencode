@@ -45,6 +45,8 @@ Com decisão:
 roteador ligado · plano individual-goat
 tarefa <sessão>:<n>: faixa 2, categoria bug (confiança 0.67)
 modelo: claude-haiku-5-5#medium · menor custo com qualidade ≥ 0.35
+notas: 2026-12-17 (inclui Chatbot Arena, CC BY 4.0)
+histórico: 10/12 tarefas
 motivos: palavras da faixa 2: 2; palavras da faixa 3: 1
 aviso: subagente: tarefa própria
 ```
@@ -54,8 +56,10 @@ aviso: subagente: tarefa própria
 | 1 | `ligado` ou `desligado`; plano lido da conta, ou `desconhecido` |
 | 2 | ID da tarefa, faixa efetiva (a fixada por `/router tier`, se houver), categoria e confiança da heurística. Mostra `?` antes de a classificação terminar |
 | 3 | Modelo escolhido, `#variante` de raciocínio (como `low`, `medium` ou `high`) se o catálogo informar variantes para ele, e o motivo da seleção. A variante de raciocínio não é o perfil |
-| 4 | Pistas que levaram à faixa (omitida enquanto não há classificação) |
-| 5 em diante | Uma linha `aviso:` por aviso acumulado na tarefa. Se a configuração foi ignorada, o aviso de configuração vem por último |
+| 4 | Data de referência das notas (`asOf`). Acrescenta `(inclui Chatbot Arena, CC BY 4.0)` quando `source` cita a Arena |
+| 5 | Contagem local `histórico: X/Y tarefas` (exibida apenas quando há pelo menos 10 tarefas registradas para o par modelo/categoria) |
+| 6 | Pistas que levaram à faixa (omitida enquanto não há classificação) |
+| 7 em diante | Uma linha `aviso:` por aviso acumulado na tarefa. Se a configuração foi ignorada, o aviso de configuração vem por último |
 
 Motivos de seleção possíveis (campo `reason`):
 
@@ -74,6 +78,8 @@ Avisos possíveis:
 | `sinal de fracasso: subindo uma faixa` | O usuário reclamou ou repetiu o pedido |
 | `<tipo>: <modelo>` (ex.: `model_not_in_plan: claude-opus-5-5`) | Erro HTTP do provider interpretado |
 | `tarefa crítica: <modelo> renderia mais, mas está fora do plano (<motivo>). Use /model para escolher.` | Faixa 3 ou 4, piso inalcançável no plano e um modelo fora do plano com nota maior |
+| `on-demand recusado pelo usuário: <modelo>` | Em `onDemand: "confirm"`, o usuário negou a permissão `commandcode.ondemand` |
+| `tarefa crítica: <modelo> indisponível após confirmação (<motivo>).` | O modelo deixou de ser elegível ou o limite diário foi atingido enquanto aguardava confirmação |
 
 ## Variantes do modelo virtual
 

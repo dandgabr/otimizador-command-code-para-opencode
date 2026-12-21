@@ -1,14 +1,22 @@
 # Guia: diagnosticar um problema
 
-Sintomas comuns, o que olhar e como resolver. Não existe ainda o comando `ccr doctor`; hoje o diagnóstico usa `/router`, o log de decisões e o que o OpenCode mostra.
+Sintomas comuns, o que olhar e como resolver. O diagnóstico combina `ccr doctor`, `ccr stats`, `ccr calibrate`, o comando `/router` e o log de decisões.
 
-## Primeiro passo: perguntar ao roteador
+## Primeiro passo: rodar `ccr doctor` e `/router why`
+
+```bash
+npm run ccr -- doctor          # checagem local (Node, config, estado, notas, loader)
+npm run ccr -- doctor --online # inclui catálogo e billing (se CMD_API_KEY estiver definida)
+npm run ccr -- stats           # resume decisões, gasto on-demand do dia e histórico
+```
+
+Dentro do OpenCode:
 
 ```text
 /router why
 ```
 
-(`/router status` dá a mesma resposta.) A saída diz se o roteador está ligado, qual plano ele leu da conta (`desconhecido` se o billing falhou), a faixa e a categoria da tarefa, o modelo escolhido com o motivo e os avisos acumulados. A [referência do comando](../referencia/comandos-router.md) detalha cada linha.
+(`/router status` dá a mesma resposta.) A saída diz se o roteador está ligado, qual plano ele leu da conta (`desconhecido` se o billing falhou), a faixa e a categoria da tarefa, o modelo escolhido com o motivo, a data e atribuição das notas, o histórico local (quando há ≥ 10 tarefas) e os avisos acumulados. A [referência do comando](../referencia/comandos-router.md) detalha cada linha.
 
 ## O modelo `roteamento` não aparece
 
@@ -73,7 +81,7 @@ Revise, na ordem:
 
 1. **Horário de pico.** Os modelos DeepSeek custam o dobro das 01h às 04h e das 06h às 10h UTC, de segunda a sexta. Nessa janela outro modelo pode ficar mais barato em créditos.
 2. **Piso não alcançado.** Se o motivo é `ninguém atinge o piso`, o roteador pegou o de maior nota, que costuma ser caro. Com a tabela de notas atual isso é comum em segurança e arquitetura.
-3. **Fatores de crédito.** Os fatores por modelo [não estão confirmados](../explicacao/custo-e-janelas.md#o-que-não-está-confirmado). Se eles estiverem errados para o seu plano, a ordem de custo também estará.
+3. **Fatores de crédito.** Os fatores por modelo [não estão confirmados](../explicacao/custo-e-janelas.md#o-que-não-está-confirmado). Rode `npm run ccr -- calibrate` para auditar modelos sem fator e ajuste com `allowanceOverrides` se necessário.
 
 ## Ler o log de decisões
 

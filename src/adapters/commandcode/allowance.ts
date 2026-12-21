@@ -3,7 +3,7 @@
  *
  * **Não confirmado.** Vem da página de preços e limites da Command Code (`planAllowanceUsd`):
  * com 100 créditos no GOAT, o Sonnet rende US$ 10 de uso e o DeepSeek Flash US$ 100, então
- * `fator = 100 / cota`. A tabela é versionada aqui e deve ser recalibrada com `ccr doctor`.
+ * `fator = 100 / cota`. A tabela é versionada aqui e pode ser auditada com `ccr calibrate`.
  */
 export const ALLOWANCE_VERSION = '2026-12-17';
 

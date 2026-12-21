@@ -33,6 +33,9 @@ Diretório `~/.local/state/commandcode-router/` (ou `$XDG_STATE_HOME/commandcode
 | Arquivo | Conteúdo | Permissão |
 |---|---|---|
 | `decisions.jsonl` | Uma linha por decisão | 0600 |
+| `on-demand-ledger.json` | Gasto on-demand acumulado por dia local | 0600 |
+| `quality-history.json` | Contadores de sucesso/tentativas por (modelo, categoria) | 0600 |
+| `notifications.jsonl` | Fila de avisos curtos para o plugin TUI | 0600 |
 | `hmac.key` | 32 bytes aleatórios, usados só para pseudonimizar a sessão | 0600 |
 
 O diretório é criado com 0700. O plugin recusa usar o diretório se for link simbólico, se não for diretório ou se pertencer a outro usuário, e abre os arquivos sem seguir links simbólicos. Se algo disso falhar, o log é abandonado e o roteamento continua. A chave HMAC é escrita por um arquivo temporário exclusivo seguido de `rename` atômico.
@@ -50,8 +53,8 @@ O arquivo gira para `decisions.jsonl.1` ao passar de 1 MiB, e o anterior é sobr
 
 - O padrão é `onDemand: "never"`, e um arquivo de configuração com erro volta a esse padrão.
 - Nenhuma ferramenta que o modelo de linguagem possa chamar altera a política. Só o arquivo de configuração.
-- `confirm` e `auto` ainda não liberam gasto (veja [Custo, créditos e janelas](custo-e-janelas.md#gasto-fora-do-plano)).
-- **Exceção real:** com créditos comprados ou gratuitos na conta, os modelos fora do plano passam a contar como incluídos. Consulte o aviso em [Custo, créditos e janelas](custo-e-janelas.md#plano-e-modelos-incluídos).
+- Em `confirm`, a aprovação passa por `ctx.permission.assert` (`commandcode.ondemand`) por tarefa e modelo e é revalidada após a resposta; sem suporte do host, age como `never`. Em `auto`, o gasto é limitado por `dailyOnDemandCapUsd` via `on-demand-ledger.json` (se ainda não existir, começa em `0`; falha segura se corrompido, symlink ou ilegível).
+- Créditos comprados ou gratuitos **não** tornam modelos fora do plano "incluídos" no código (`isIncluded` compara apenas `userPlan` e `minimumPlan`). Veja [Custo, créditos e janelas](custo-e-janelas.md#plano-e-modelos-incluídos).
 
 ## O classificador LLM e injeção de prompt
 
