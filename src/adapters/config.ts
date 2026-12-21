@@ -18,6 +18,7 @@ export const configSchema = z.strictObject({
   profile: z.enum(['economia', 'equilibrio', 'qualidade']).default('equilibrio'),
   onDemand: z.enum(['never', 'confirm', 'auto']).default('never'),
   goatQuotaOnly: z.boolean().default(false),
+  securityMode: z.boolean().default(false),
   failover: z.strictObject({
     enabled: z.boolean().default(false),
     firstResponseTimeoutMs: z.strictObject({

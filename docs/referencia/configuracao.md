@@ -22,6 +22,7 @@ Releitura: a cada 60 segundos, sem reiniciar. Exceções em [Guia de configuraç
 | `profile` | `"economia"` \| `"equilibrio"` \| `"qualidade"` | `"equilibrio"` | | Perfil quando a variante do modelo `roteamento` não escolhe um |
 | `onDemand` | `"never"` \| `"confirm"` \| `"auto"` | `"never"` | | Política de gasto fora do plano. Veja a nota abaixo |
 | `goatQuotaOnly` | booleano | `false` | | Confere o modelo e a cota GOAT nas chamadas do provider `commandcode`. A geração principal de um modelo fixado manualmente é a exceção |
+| `securityMode` | booleano | `false` | | Modo cibersegurança: o roteador só usa modelos sem controles sobre segurança da informação, e o gate HTTP bloqueia os demais. Veja a nota abaixo |
 | `failover.enabled` | booleano | `false` | | Permite uma tentativa com outro modelo se o primeiro demorar ou reportar sobrecarga |
 | `failover.firstResponseTimeoutMs.simple` | inteiro | `15000` | 100 a 300000 ms | Espera pelo início da resposta nas faixas 1–2 |
 | `failover.firstResponseTimeoutMs.complex` | inteiro | `30000` | 100 a 300000 ms | Espera pelo início da resposta nas faixas 3–4 |
@@ -36,9 +37,11 @@ Releitura: a cada 60 segundos, sem reiniciar. Exceções em [Guia de configuraç
 
 **Sobre `onDemand`.** Hoje só `"never"` tem efeito prático. `"confirm"` se comporta como `"never"` porque não há como perguntar ao usuário na interface. `"auto"` exige saber quanto já foi gasto hoje; esse registro ainda não existe, o plugin informa "desconhecido" e a política bloqueia (falha segura). Detalhes em [Custo, créditos e janelas](../explicacao/custo-e-janelas.md#gasto-fora-do-plano).
 
+Com `securityMode: true`, o roteador descarta do `pool` e do classificador os modelos marcados em [`src/adapters/commandcode/restrictions.ts`](../../src/adapters/commandcode/restrictions.ts) (hoje, prefixos `claude-`, `gpt-`, `o1-`/`o3-`/`o4-`, `openai/`, `gemini-` e `google/`). O modelo seguro é trocado pelo mais barato do plano que não é bloqueado. Uma chamada a modelo bloqueado recebe 403 (`security_mode_blocked`) antes de sair da máquina; um payload sem ID legível também é barrado. Se nenhum modelo liberado sobrar, o modelo virtual falha fechado. A lista é mantida à mão: confira-a quando um provedor mudar de política.
+
 Com `goatQuotaOnly: true`, o roteador exige um modelo incluído no GOAT que conste na [tabela de cotas](../../src/adapters/commandcode/allowance.ts), saldo mensal positivo, margem nas janelas de 5 horas e semanal e saldo avulso zero. A checagem usa a credencial da requisição e também se aplica a chamadas auxiliares e de subagentes. O classificador LLM fica desligado.
 
-Ao fixar um modelo Command Code diretamente na sessão principal, fora de `roteamento`, você delega a checagem de cota da geração principal ao provedor. Essa chamada pode consumir créditos avulsos conforme as configurações da sua conta.
+Ao fixar um modelo Command Code diretamente na sessão principal, fora de `roteamento`, você delega a checagem de cota da geração principal ao provedor. Essa chamada pode consumir créditos avulsos conforme as configurações da sua conta. As regras de `securityMode` continuam valendo.
 
 Com `failover.enabled: true`, o prazo começa após a checagem de cota, no envio da geração principal do modelo virtual. Texto ou o início de uma chamada de ferramenta encerra a espera. Se o modelo expirar ou reportar sobrecarga antes disso, o roteador o retira da seleção por 5 minutos e tenta uma vez o próximo modelo do plano. A cota é verificada novamente. O tempo observado em chamadas reais serve como critério de desempate por até 30 minutos. Use `/router why` para ver o motivo da troca. Cancelar a conexão local não confirma se o provedor interrompeu a geração ou a cobrança.
 

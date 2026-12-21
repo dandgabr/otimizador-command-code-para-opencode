@@ -3,6 +3,7 @@ import type { ModelInfo, PriceBand } from '../../core/types.ts';
 import { creditFactorFor } from './allowance.ts';
 import { peakFor } from './peak.ts';
 import { isIncluded } from './plan.ts';
+import { blocksSecurityWork } from './restrictions.ts';
 
 const rates = z.looseObject({
   inputCost: z.number().nonnegative(),
@@ -103,6 +104,7 @@ export function parseCatalog(json: unknown, ctx: CatalogContext): ParsedCatalog 
       contextLimit: e.context_length,
       toolCall: true,
       includedInPlan: isIncluded(e.minimumPlan, ctx.userPlan),
+      securityRestricted: blocksSecurityWork(e.id),
       variants: (e.reasoningEfforts ?? []).filter((v) => v !== 'off' && v !== 'none'),
     });
   }

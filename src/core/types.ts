@@ -108,6 +108,8 @@ export interface ModelInfo {
   readonly toolCall: boolean;
   /** Incluído no plano atual (sem on-demand). */
   readonly includedInPlan: boolean;
+  /** O provedor aplica controles a pedidos de segurança da informação. */
+  readonly securityRestricted: boolean;
   /** Variantes de raciocínio disponíveis, da mais leve para a mais pesada. */
   readonly variants: readonly string[];
 }

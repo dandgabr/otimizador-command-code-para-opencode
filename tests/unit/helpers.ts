@@ -26,6 +26,7 @@ export const DEEPSEEK: ModelInfo = {
   contextLimit: 1_000_000,
   toolCall: true,
   includedInPlan: true,
+  securityRestricted: false,
   variants: ['low', 'high', 'max'],
 };
 
@@ -37,6 +38,7 @@ export const SONNET: ModelInfo = {
   contextLimit: 1_000_000,
   toolCall: true,
   includedInPlan: true,
+  securityRestricted: true,
   variants: ['low', 'medium', 'high', 'xhigh', 'max'],
 };
 

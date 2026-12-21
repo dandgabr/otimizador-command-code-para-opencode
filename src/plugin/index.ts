@@ -10,6 +10,7 @@ import { parseCatalog } from '../adapters/commandcode/catalog.ts';
 import { classifyWithLlm, pickClassifierModel } from '../adapters/commandcode/classifier.ts';
 import { DEFAULT_CONFIG, loadConfig, type LoadedConfig } from '../adapters/config.ts';
 import { requestText } from '../adapters/http.ts';
+import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
 import { appendLine, ensureSecureDir, loadOrCreateSecret, pseudonym, stateDir } from '../adapters/store.ts';
 import type { ModelInfo } from '../core/types.ts';
 import type { WindowUsage } from '../core/windows.ts';
@@ -155,6 +156,22 @@ const plugin: Plugin.Plugin = {
       await Promise.allSettled([refreshKnown(), refreshBilling()]);
       await refreshCatalog(); // depende do plano lido no billing
     };
+    const checkSecurityMode = async (request: Request): Promise<Response | undefined> => {
+      if (!loaded.config.securityMode) return undefined;
+      // Falha fechada: sem um ID de modelo legível, a chamada não sai.
+      let id: unknown;
+      try {
+        const payload: unknown = await request.clone().json();
+        id = typeof payload === 'object' && payload !== null && 'model' in payload ? payload.model : undefined;
+      } catch {
+        id = undefined;
+      }
+      if (typeof id === 'string' && id.trim() !== '' && !blocksSecurityWork(id)) return undefined;
+      return Response.json(
+        { error: { message: 'Roteador Command Code: modo cibersegurança ativo; este modelo tem controles sobre segurança da informação.', type: 'permission_error', code: 'security_mode_blocked' } },
+        { status: 403 },
+      );
+    };
     const directPrimaryModels = new Map<string, string>();
     let qualityUnavailable = false;
     const checkQuota = async (e: {
@@ -215,6 +232,11 @@ const plugin: Plugin.Plugin = {
       if (e.response !== undefined) return;
       const sessionID = String(e.sessionID);
       const attempt = attempts.get(sessionID);
+      const blocked = await checkSecurityMode(e.request);
+      if (blocked !== undefined) {
+        e.response = blocked;
+        return;
+      }
       const denial = await checkQuota(e);
       if (denial !== undefined) {
         e.response = denial;
@@ -277,7 +299,7 @@ const plugin: Plugin.Plugin = {
         if (prompt.expiresAt <= now) pendingPrompts.delete(sessionID);
       }
       const next = loadConfig(readText(CONFIG_PATH));
-      if (loaded.config.goatQuotaOnly && next.warnings.length > 0) return;
+      if ((loaded.config.goatQuotaOnly || loaded.config.securityMode) && next.warnings.length > 0) return;
       if (next.config.goatQuotaOnly !== loaded.config.goatQuotaOnly) catalogAt = 0;
       loaded = next;
       void refreshAll();
@@ -296,7 +318,8 @@ const plugin: Plugin.Plugin = {
         if (loaded.config.goatQuotaOnly) return undefined;
         const cfg = loaded.config.classifier;
         const key = await resolveKey();
-        const model = pickClassifierModel(cfg.models, models, new Date());
+        const usable = loaded.config.securityMode ? models.filter((m) => !blocksSecurityWork(m.id)) : models;
+        const model = pickClassifierModel(cfg.models, usable, new Date());
         if (key === undefined || model === undefined) return undefined;
         return classifyWithLlm({ prompt, apiKey: key, model, timeoutMs: cfg.timeoutMs });
       },
