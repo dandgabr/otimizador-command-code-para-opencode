@@ -76,6 +76,23 @@ describe('installPlugin / uninstallPlugin', () => {
     expect(existsSync(copyDir)).toBe(false);
   });
 
+  it('usa dist/ quando instalado via pacote npm sem pasta src/', () => {
+    const pkgRoot = makeDir();
+    mkdirSync(join(pkgRoot, 'dist', 'plugin'), { recursive: true });
+    mkdirSync(join(pkgRoot, 'data'), { recursive: true });
+    writeFileSync(join(pkgRoot, 'dist', 'plugin', 'index.js'), 'export default {};\n');
+    writeFileSync(join(pkgRoot, 'dist', 'plugin', 'tui.js'), 'export default {};\n');
+    writeFileSync(join(pkgRoot, 'data', 'quality-manual.json'), '{}');
+    writeFileSync(join(pkgRoot, 'package.json'), '{}');
+
+    const configDir = makeDir();
+    installPlugin({ repoRoot: pkgRoot, configDir, copy: true, includeTui: true });
+    const copyDir = join(configDir, 'plugins', COPY_DIR_NAME);
+    expect(existsSync(join(copyDir, 'dist', 'plugin', 'index.js'))).toBe(true);
+    expect(readFileSync(join(configDir, 'plugins', 'ccr.ts'), 'utf8')).toContain(join('dist', 'plugin', 'index.js'));
+    expect(readFileSync(join(configDir, 'plugins', 'ccr-tui.ts'), 'utf8')).toContain(join('dist', 'plugin', 'tui.js'));
+  });
+
   it('recusa symlink no destino e ignora diretório ou arquivo não regular', () => {
     const repoRoot = makeRepo();
     const configDir = makeDir();

@@ -38,7 +38,7 @@ function jobs(texto: string): { id: string; corpo: string }[] {
 
 describe('workflows: política de segurança', () => {
   it('existem os workflows esperados', () => {
-    expect(workflows.map((w) => w.nome).sort()).toEqual(['ci.yml', 'mutation.yml', 'scorecard.yml', 'security.yml']);
+    expect(workflows.map((w) => w.nome).sort()).toEqual(['ci.yml', 'mutation.yml', 'publish.yml', 'scorecard.yml', 'security.yml']);
   });
 
   describe.each(workflows.map((w) => [w.nome, w.texto] as const))('%s', (_nome, texto) => {

@@ -79,6 +79,10 @@ export function installPlugin(opts: InstallOptions): InstallResult {
   const actions: string[] = [];
   const paths: string[] = [];
 
+  const useDist = !existsSync(join(opts.repoRoot, 'src')) && existsSync(join(opts.repoRoot, 'dist'));
+  const codeDir = useDist ? 'dist' : 'src';
+  const ext = useDist ? 'js' : 'ts';
+
   const targetRoot = copy ? join(pluginsDir, COPY_DIR_NAME) : opts.repoRoot;
   if (copy) {
     if (isSymlink(targetRoot)) throw new Error(`destino recusado (symlink): ${targetRoot}`);
@@ -90,7 +94,7 @@ export function installPlugin(opts: InstallOptions): InstallResult {
     if (!dryRun) {
       mkdirSync(pluginsDir, { recursive: true });
       mkdirSync(targetRoot, { recursive: true });
-      cpSync(join(opts.repoRoot, 'src'), join(targetRoot, 'src'), { recursive: true, verbatimSymlinks: true });
+      cpSync(join(opts.repoRoot, codeDir), join(targetRoot, codeDir), { recursive: true, verbatimSymlinks: true });
       mkdirSync(join(targetRoot, 'data'), { recursive: true });
       cpSync(join(opts.repoRoot, 'data', 'quality-manual.json'), join(targetRoot, 'data', 'quality-manual.json'));
       cpSync(join(opts.repoRoot, 'package.json'), join(targetRoot, 'package.json'));
@@ -116,8 +120,8 @@ export function installPlugin(opts: InstallOptions): InstallResult {
     }
   };
 
-  writeLoader('ccr.ts', join('src', 'plugin', 'index.ts'));
-  if (opts.includeTui === true) writeLoader('ccr-tui.ts', join('src', 'plugin', 'tui.ts'));
+  writeLoader('ccr.ts', join(codeDir, 'plugin', `index.${ext}`));
+  if (opts.includeTui === true) writeLoader('ccr-tui.ts', join(codeDir, 'plugin', `tui.${ext}`));
 
   return { actions, paths };
 }

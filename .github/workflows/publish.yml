@@ -1,0 +1,88 @@
+name: Publicação npm
+
+# Publica o pacote no registro npm via Trusted Publishing (OIDC, `id-token: write`), sem tokens
+# estáticos nem segredos configurados no repositório. Em disparo manual, `dry_run` vem ligado por padrão
+# e a publicação exige `refs/heads/main`.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validar e simular o pacote sem publicar no npm
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: verificar pacote npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+
+      - name: Verificação completa (tipos, lint e cobertura 100%)
+        run: npm run check
+
+      - name: Invariância de fusos horários
+        run: npm run test:tz
+
+      - name: Integridade do lockfile e licenças
+        run: npm run check:supply
+
+      - name: Conferir build e conteúdo do pacote (npm pack --dry-run)
+        run: npm run pack:check
+
+      - name: Validar CLI compilada
+        run: node dist/cli/ccr.js help
+
+      - name: Conferir se a tag coincide com package.json
+        if: ${{ github.event_name == 'release' }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          EXPECTED="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")"
+          CLEAN_TAG="${TAG#v}"
+          if [ "$CLEAN_TAG" != "$EXPECTED" ]; then
+            echo "::error::Tag '${TAG}' diverge de package.json (${EXPECTED})."
+            exit 1
+          fi
+
+  publicar:
+    name: publicar pacote npm
+    needs: [verificar]
+    if: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar-node
+
+      - name: Compilar dist/
+        run: npm run build
+
+      - name: Publicar no npm com proveniência OIDC
+        run: npm publish --provenance --access public

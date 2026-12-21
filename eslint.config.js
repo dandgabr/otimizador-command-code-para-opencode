@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import security from 'eslint-plugin-security';
 
 export default tseslint.config(
-  { ignores: ['node_modules/**', 'coverage/**', 'reports/**', '.stryker-tmp/**', '.codegraph/**'] },
+  { ignores: ['node_modules/**', 'coverage/**', 'reports/**', '.stryker-tmp/**', '.codegraph/**', 'dist/**'] },
   ...tseslint.configs.strictTypeChecked,
   // SAST leve no lint: eval, regex perigosa, caminho de arquivo dinâmico etc. (veja docs/referencia/esteira-ci.md).
   security.configs.recommended,
