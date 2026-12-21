@@ -382,6 +382,69 @@ describe('Engine.command: respostas completas', () => {
     h.engine.command('a', 'tier 4');
     expect(h.engine.command('a', 'why')).toContain('faixa 4');
   });
+
+  it('atribui falha ao modelo que falhou, sucesso ao encerrar tarefa e exibe histórico em why', async () => {
+    const outcomes: { modelId: string; category: string; success: boolean }[] = [];
+    const h = make({
+      onTaskOutcome: (o) => { outcomes.push(o); },
+      historyOf: () => ({ successes: 9, trials: 10 }),
+    });
+    prompt(h, 'a', 'implemente a função de paginação em src/page.ts');
+    const first = await h.engine.resolve(route('a'));
+    expect(h.engine.command('a', 'why')).toContain('histórico: 9/10 tarefas');
+
+    // Reclamação atribui falha ao modelo atual (uma vez por modelo/tarefa).
+    prompt(h, 'a', 'isso está errado, não funcionou');
+    prompt(h, 'a', 'ainda está errado, quebrou de novo');
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({ modelId: first?.id ?? '', success: false });
+
+    // Troca de tarefa finaliza o modelo final (se não falhou, registra sucesso).
+    prompt(h, 'a', 'agora crie um script completamente diferente para migração de banco de dados postgres', { forceNew: true });
+    await h.engine.resolve(route('a'));
+    h.engine.command('a', 'new');
+    expect(outcomes).toHaveLength(2);
+    expect(outcomes[1]?.success).toBe(true);
+
+    // afterSlowResponse registra falha no modelo lento; onHttpError de conta NÃO penaliza qualidade.
+    prompt(h, 'd', 'implemente a função de paginação em src/page.ts');
+    const d1 = await h.engine.resolve(route('d'));
+    h.engine.afterSlowResponse('d', d1?.id ?? '', 20_000, 'timeout', false);
+    expect(outcomes.at(-1)).toMatchObject({ modelId: d1?.id ?? '', success: false });
+    const countBeforeHttpErr = outcomes.length;
+    h.engine.onHttpError({ sessionID: 'd', modelId: d1?.id ?? '', status: 429, body: rateLimit('fiveHour') });
+    expect(outcomes).toHaveLength(countBeforeHttpErr);
+
+    // Encerrar após falha sem trocar de modelo não duplica registro nem grava sucesso.
+    prompt(h, 'e', 'implemente a função de busca em src/find.ts');
+    const e1 = await h.engine.resolve(route('e'));
+    prompt(h, 'e', 'isso está errado, não funcionou');
+    const beforeClose = outcomes.length;
+    h.engine.command('e', 'new');
+    expect(outcomes).toHaveLength(beforeClose);
+    expect(outcomes.at(-1)).toMatchObject({ modelId: e1?.id ?? '', success: false });
+
+    // Reclamação antes de qualquer resolve não grava falha.
+    prompt(h, 'f', 'implemente algo');
+    const beforeUnresolved = outcomes.length;
+    prompt(h, 'f', 'isso está errado, não funcionou');
+    expect(outcomes).toHaveLength(beforeUnresolved);
+
+    // Callbacks que lançam não interrompem o motor.
+    const broken = make({ onTaskOutcome: () => { throw new Error('disco'); } });
+    prompt(broken, 'b', 'implemente a função');
+    await broken.engine.resolve(route('b'));
+    expect(() => { broken.engine.command('b', 'new'); }).not.toThrow();
+    prompt(broken, 'b', 'implemente outra função');
+    await broken.engine.resolve(route('b'));
+    expect(() => { broken.engine.afterSlowResponse('b', 'deepseek/deepseek-v4.1-flash', 20_000, 'timeout', false); }).not.toThrow();
+
+    // Histórico abaixo do mínimo não exibe linha extra.
+    const few = make({ historyOf: () => ({ successes: 3, trials: 5 }) });
+    prompt(few, 'c', 'implemente a função');
+    await few.engine.resolve(route('c'));
+    expect(few.engine.command('c', 'why')).not.toContain('histórico:');
+  });
 });
 
 describe('Engine: preços no pico mudam a escolha do mais barato', () => {

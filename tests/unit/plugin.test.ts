@@ -839,6 +839,19 @@ describe('plugin: gasto on-demand com ledger e confirmação', () => {
     await none.b.hook('experimental.model.resolve')(none.e);
     expect(none.e.model.id).not.toBe('claude-opus-5-5');
   });
+
+  it('persiste desfecho da tarefa no quality-history.json ao encerrar com /router new', async () => {
+    const b = await boot(routed());
+    b.h.runCommandTransform();
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'implemente a função de paginação' } });
+    const e = { sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } };
+    await b.hook('experimental.model.resolve')(e);
+    await b.h.commands[0]?.execute({ sessionID: 's1', prompt: { text: '/router new' } });
+    const hist = JSON.parse(readFileSync(join(stateDir, 'quality-history.json'), 'utf8')) as Record<string, Record<string, { successes: number; trials: number }>>;
+    const modelHist = hist[e.model.id];
+    expect(modelHist).toBeDefined();
+    expect(Object.values(modelHist ?? {})[0]).toEqual({ successes: 1, trials: 1 });
+  });
 });
 
 describe('plugin: segredo-canário nunca vaza', () => {

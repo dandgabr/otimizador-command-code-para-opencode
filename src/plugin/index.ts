@@ -9,6 +9,7 @@ import { fetchAccount, ACCOUNT_API, COMMANDCODE_HOSTS, type AccountState } from 
 import { parseCatalog } from '../adapters/commandcode/catalog.ts';
 import { classifyWithLlm, pickClassifierModel } from '../adapters/commandcode/classifier.ts';
 import { DEFAULT_CONFIG, loadConfig, type LoadedConfig } from '../adapters/config.ts';
+import { createHistoryStore, wrapQualityWithHistory } from '../adapters/history.ts';
 import { requestText } from '../adapters/http.ts';
 import { extractUsageFromBody, readSpentToday, recordOnDemandSpend } from '../adapters/ledger.ts';
 import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
@@ -285,8 +286,11 @@ const plugin: Plugin.Plugin = {
     }, { providerID: PROVIDER_ID });
 
     let quality: QualityLookup;
+    let historyStore: ReturnType<typeof createHistoryStore>;
     try {
-      quality = loadQuality();
+      const baseQuality = loadQuality();
+      historyStore = createHistoryStore(dir);
+      quality = wrapQualityWithHistory(baseQuality, historyStore);
     } catch {
       qualityUnavailable = true;
       return; // sem tabela de qualidade o roteador não decide; o OpenCode segue normal
@@ -345,6 +349,10 @@ const plugin: Plugin.Plugin = {
         const model = pickClassifierModel(cfg.models, usable, new Date());
         if (key === undefined || model === undefined) return undefined;
         return classifyWithLlm({ prompt, apiKey: key, model, timeoutMs: cfg.timeoutMs });
+      },
+      historyOf: (modelId, category) => historyStore.get(modelId, category),
+      onTaskOutcome: (outcome) => {
+        historyStore.record(outcome.modelId, outcome.category, outcome.success);
       },
       onDecision: (d: DecisionRecord) => {
         if (dir === undefined || secret === undefined) return;
