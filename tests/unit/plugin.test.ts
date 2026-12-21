@@ -755,20 +755,89 @@ describe('plugin: comando /router', () => {
   });
 });
 
-describe('plugin: gasto on-demand sem ledger (falha segura)', () => {
-  it('mesmo com onDemand=auto e teto alto, o Opus nunca é escolhido: o gasto de hoje é desconhecido', async () => {
-    writeConfig('{ "onDemand": "auto", "dailyOnDemandCapUsd": 100, "classifier": { "enabled": false } }');
+describe('plugin: gasto on-demand com ledger e confirmação', () => {
+  const setupCritical = async (configJson: string, opts: { permissionAssert?: 'allow' | 'deny' | 'none' } = {}) => {
+    writeConfig(configJson);
     const models = ['claude-sonnet-5-5', 'claude-haiku-5-5', 'deepseek/deepseek-v4.1-flash', 'claude-opus-5-5', 'roteamento'].map((id) => ({ providerID: 'commandcode', id }));
-    const b = await boot({ ...routed(), models });
+    const b = await boot({ ...routed(), models, ...opts });
     await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'planeje a arquitetura do roadmap, decisão crítica e irreversível' } });
     b.h.runCommandTransform();
     await b.h.commands[0]?.execute({ sessionID: 's1', prompt: { text: '/router tier 4' } });
     const e = { sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento', variant: 'qualidade' } };
+    return { b, e };
+  };
+
+  it('ledger corrompido ou diretório de estado indisponível falham seguro e bloqueiam o Opus', async () => {
+    mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(stateDir, 'on-demand-ledger.json'), '{ corrompido');
+    const { b, e } = await setupCritical('{ "onDemand": "auto", "dailyOnDemandCapUsd": 100, "classifier": { "enabled": false } }');
     await b.hook('experimental.model.resolve')(e);
     expect(e.model.id).not.toBe('claude-opus-5-5');
     expect(e.model.id).not.toBe('roteamento');
     await b.h.commands[0]?.execute({ sessionID: 's1', prompt: { text: '/router why' } });
     expect(lastText(b)).toContain('tarefa crítica: claude-opus-5-5 renderia mais');
+
+    // Quando stateDir não é utilizável (dir === undefined), spentTodayUsd retorna undefined.
+    rmSync(stateDir, { recursive: true, force: true });
+    writeFileSync(stateDir, 'bloqueio');
+    const noDir = await setupCritical('{ "onDemand": "auto", "dailyOnDemandCapUsd": 100, "classifier": { "enabled": false } }');
+    await noDir.b.hook('experimental.model.resolve')(noDir.e);
+    expect(noDir.e.model.id).not.toBe('claude-opus-5-5');
+  });
+
+  it('onDemand=auto libera o Opus dentro do teto, ignora modelo do plano sem clonar corpo e grava gasto real', async () => {
+    const { b, e } = await setupCritical('{ "onDemand": "auto", "dailyOnDemandCapUsd": 5, "classifier": { "enabled": false } }');
+    await b.hook('experimental.model.resolve')(e);
+    expect(e.model.id).toBe('claude-opus-5-5');
+    // Modelo incluído no plano: não deve clonar nem ler o corpo da resposta OK.
+    const inPlanResp = new Response('{}', { status: 200 });
+    const cloneSpy = vi.spyOn(inPlanResp, 'clone');
+    await b.hook('http.response')({
+      sessionID: 's1',
+      model: { providerID: 'commandcode', id: 'claude-sonnet-5-5' },
+      response: inPlanResp,
+    });
+    expect(cloneSpy).not.toHaveBeenCalled();
+
+    await b.hook('http.response')({
+      sessionID: 's1',
+      model: { providerID: 'commandcode', id: 'claude-opus-5-5' },
+      response: new Response(JSON.stringify({ usage: { prompt_tokens: 100_000, completion_tokens: 100_000 } }), { status: 200 }),
+    });
+    const afterFirst = (JSON.parse(readFileSync(join(stateDir, 'on-demand-ledger.json'), 'utf8')) as { spentUsd: number }).spentUsd;
+    expect(afterFirst).toBeGreaterThan(0);
+
+    // Sem usage no corpo, usa fallback conservador (TYPICAL_USAGE).
+    await b.hook('http.response')({
+      sessionID: 's1',
+      model: { providerID: 'commandcode', id: 'claude-opus-5-5' },
+      response: new Response('{}', { status: 200 }),
+    });
+    const afterSecond = (JSON.parse(readFileSync(join(stateDir, 'on-demand-ledger.json'), 'utf8')) as { spentUsd: number }).spentUsd;
+    expect(afterSecond).toBeGreaterThan(afterFirst);
+
+    // Outra chamada fora do provider é ignorada e não altera o ledger.
+    await b.hook('http.response')({
+      sessionID: 's1',
+      model: { providerID: 'outro', id: 'claude-opus-5-5' },
+      response: new Response('{}', { status: 200 }),
+    });
+    const afterOther = (JSON.parse(readFileSync(join(stateDir, 'on-demand-ledger.json'), 'utf8')) as { spentUsd: number }).spentUsd;
+    expect(afterOther).toBe(afterSecond);
+  });
+
+  it('onDemand=confirm pede permissão via ctx.permission.assert e respeita recusa/ausência', async () => {
+    const allowed = await setupCritical('{ "onDemand": "confirm", "dailyOnDemandCapUsd": 10, "classifier": { "enabled": false } }', { permissionAssert: 'allow' });
+    await allowed.b.hook('experimental.model.resolve')(allowed.e);
+    expect(allowed.e.model.id).toBe('claude-opus-5-5');
+
+    const denied = await setupCritical('{ "onDemand": "confirm", "dailyOnDemandCapUsd": 10, "classifier": { "enabled": false } }', { permissionAssert: 'deny' });
+    await denied.b.hook('experimental.model.resolve')(denied.e);
+    expect(denied.e.model.id).not.toBe('claude-opus-5-5');
+
+    const none = await setupCritical('{ "onDemand": "confirm", "dailyOnDemandCapUsd": 10, "classifier": { "enabled": false } }', { permissionAssert: 'none' });
+    await none.b.hook('experimental.model.resolve')(none.e);
+    expect(none.e.model.id).not.toBe('claude-opus-5-5');
   });
 });
 

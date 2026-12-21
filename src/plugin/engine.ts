@@ -8,8 +8,8 @@ import { decideBoundary, extractFiles } from '../core/complexity/boundary.ts';
 import { effectiveTier, isComplaint, isRepeat, registerFailure, type EscalationState } from '../core/complexity/escalation.ts';
 import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
 import { classifyHeuristic, type Classification } from '../core/complexity/heuristics.ts';
-import { decideOnDemand } from '../core/policy.ts';
-import { costCredits } from '../core/pricing.ts';
+import { decideOnDemand, type Approval } from '../core/policy.ts';
+import { costCredits, costUsd } from '../core/pricing.ts';
 import { selectModel, type Candidate, type Selection } from '../core/selector.ts';
 import type { Category, ModelInfo, Profile, Tier, TokenUsage } from '../core/types.ts';
 import { combinePressure, FIVE_HOUR_MS, windowPressure, WEEK_MS, type Pressure, type WindowUsage } from '../core/windows.ts';
@@ -54,6 +54,22 @@ export interface DecisionRecord {
   readonly notices: readonly string[];
 }
 
+/** Pedido de confirmação ao usuário para gasto on-demand. */
+export interface OnDemandConfirmRequest {
+  /** ID da sessão. */
+  readonly sessionID: string;
+  /** ID da tarefa. */
+  readonly taskId: string;
+  /** Modelo fora do plano. */
+  readonly modelId: string;
+  /** Estimativa de custo em US$ desta chamada. */
+  readonly estimateUsd: number;
+  /** Gasto já registrado hoje em US$. */
+  readonly spentTodayUsd: number;
+  /** Teto diário configurado em US$. */
+  readonly dailyCapUsd: number;
+}
+
 /** Dependências do motor, todas injetáveis. */
 export interface EngineDeps {
   /** Relógio. */
@@ -72,6 +88,8 @@ export interface EngineDeps {
   classify(prompt: string): Promise<ClassifierResult | undefined>;
   /** Gasto on-demand de hoje em US$; `undefined` se desconhecido. */
   spentTodayUsd(): number | undefined;
+  /** Pede confirmação do usuário (modo `confirm`). Ausente quando a interface não suporta. */
+  confirmOnDemand?(req: OnDemandConfirmRequest): Promise<boolean>;
   /** Chamado a cada decisão. Erros aqui são ignorados. */
   onDecision(record: DecisionRecord): void;
 }
@@ -107,6 +125,7 @@ const MAX_TEXT = 4000;
 const PROFILES: readonly Profile[] = ['economia', 'equilibrio', 'qualidade'];
 const MODEL_COOLDOWN_MS = 5 * 60_000;
 const LATENCY_TTL_MS = 30 * 60_000;
+const APPROVAL_TTL_MS = 30 * 60_000;
 
 /**
  * Motor de decisão do roteador. Concentra o estado por tarefa e nunca lança exceção:
@@ -118,6 +137,7 @@ export class Engine {
   readonly #unavailable = new Map<string, number>();
   readonly #slowUntil = new Map<string, number>();
   readonly #latency = new Map<string, { ms: number; at: number }>();
+  readonly #approvals = new Map<string, Approval>();
   readonly #windowBlockedUntil: { fiveHour?: number; weekly?: number } = {};
   #counter = 0;
   #disabled = false;
@@ -139,6 +159,9 @@ export class Engine {
     for (const id of this.#sessions.keys()) {
       if (this.#sessions.size <= MAX_SESSIONS) break;
       this.#sessions.delete(id); // a ordem de inserção do Map faz do primeiro o mais antigo
+    }
+    for (const [key, approval] of this.#approvals) {
+      if (approval.expiresAtMs <= nowMs) this.#approvals.delete(key);
     }
   }
 
@@ -354,7 +377,7 @@ export class Engine {
     return scored[0]?.id;
   }
 
-  #select(state: TaskState, profile: Profile, tier: Tier, category: Category): Selection | undefined {
+  async #select(sessionID: string, state: TaskState, profile: Profile, tier: Tier, category: Category): Promise<Selection | undefined> {
     const cfg = this.#deps.config();
     const at = this.#deps.now();
     const pool = this.#poolModels();
@@ -380,23 +403,60 @@ export class Engine {
     if (onDemand === undefined || onDemand.quality <= inPlan.quality) return inPlan;
     let estimate = 0;
     try {
-      estimate = costCredits({ ...onDemand.model, creditFactor: 1 }, TYPICAL_USAGE, at);
+      estimate = costUsd(onDemand.model, TYPICAL_USAGE, at);
     } catch {
       return inPlan;
     }
-    const verdict = decideOnDemand(
-      { mode: cfg.onDemand, dailyCapUsd: cfg.dailyOnDemandCapUsd },
-      {
+    const spentTodayUsd = this.#deps.spentTodayUsd();
+    const canAsk = this.#deps.confirmOnDemand !== undefined;
+    const approvalKey = `${state.taskId}:${onDemand.model.id}`;
+    const policy = { mode: cfg.onDemand, dailyCapUsd: cfg.dailyOnDemandCapUsd };
+    const otherOnDemand = new Set(candidates.filter((c) => !c.model.includedInPlan && c.model.id !== onDemand.model.id).map((c) => c.model.id));
+    const req = {
+      taskId: state.taskId,
+      modelId: onDemand.model.id,
+      estimateUsd: estimate,
+      spentTodayUsd,
+      canAsk,
+      approval: this.#approvals.get(approvalKey),
+      nowMs: at.getTime(),
+    };
+    const verdict = decideOnDemand(policy, req);
+    if (verdict.action === 'allow') return selectModel({ ...base, excludeIds: otherOnDemand, allowOnDemand: true });
+    if (verdict.action === 'deny' || spentTodayUsd === undefined || this.#deps.confirmOnDemand === undefined) {
+      state.notices.push(`tarefa crítica: ${onDemand.model.id} renderia mais, mas está fora do plano (${verdict.reason}). Use /model para escolher.`);
+      return inPlan;
+    }
+    const approved = await this.#deps.confirmOnDemand({
+      sessionID,
+      taskId: state.taskId,
+      modelId: onDemand.model.id,
+      estimateUsd: estimate,
+      spentTodayUsd,
+      dailyCapUsd: cfg.dailyOnDemandCapUsd,
+    }).catch(() => false);
+    const afterCfg = this.#deps.config();
+    const afterAt = this.#deps.now();
+    const afterSpent = this.#deps.spentTodayUsd();
+    if (approved && !this.disabled && this.#sessions.get(sessionID) === state) {
+      const approval: Approval = {
         taskId: state.taskId,
         modelId: onDemand.model.id,
-        estimateUsd: estimate,
-        spentTodayUsd: this.#deps.spentTodayUsd(),
-        canAsk: false,
-        nowMs: at.getTime(),
-      },
-    );
-    if (verdict.action === 'allow') return selectModel({ ...base, allowOnDemand: true });
-    state.notices.push(`tarefa crítica: ${onDemand.model.id} renderia mais, mas está fora do plano (${verdict.reason}). Use /model para escolher.`);
+        capUsd: estimate,
+        expiresAtMs: afterAt.getTime() + APPROVAL_TTL_MS,
+      };
+      const recheck = decideOnDemand(
+        { mode: afterCfg.onDemand, dailyCapUsd: afterCfg.dailyOnDemandCapUsd },
+        { ...req, spentTodayUsd: afterSpent, approval, nowMs: afterAt.getTime() },
+      );
+      if (recheck.action === 'allow') {
+        this.#approvals.set(approvalKey, approval);
+        return selectModel({ ...base, at: afterAt, pressure: this.#pressure(), excludeIds: otherOnDemand, allowOnDemand: true });
+      }
+      state.notices.push(`tarefa crítica: ${onDemand.model.id} indisponível após confirmação (${recheck.reason}).`);
+      return inPlan;
+    }
+    state.notices.push(`on-demand recusado pelo usuário: ${onDemand.model.id}`);
     return inPlan;
   }
 
@@ -449,7 +509,7 @@ export class Engine {
         let tier = state.forcedTier ?? effectiveTier(state.esc);
         if (state.agent === 'plan' && tier < 3 && state.forcedTier === undefined) tier = 3;
         const category = classification?.category ?? 'geracao';
-        const sel = this.#select(state, pinned, tier, category);
+        const sel = await this.#select(e.sessionID, state, pinned, tier, category);
         if (sel === undefined) return safe;
         chosen = sel;
         this.#record(e.sessionID, state, sel, { tier, category, profile: pinned }, this.#deps.now());
@@ -510,6 +570,11 @@ export class Engine {
         this.#disabled = false;
         return 'roteador ligado.';
       case 'new':
+        if (s !== undefined) {
+          for (const key of this.#approvals.keys()) {
+            if (key.startsWith(`${s.taskId}:`)) this.#approvals.delete(key);
+          }
+        }
         this.#sessions.delete(sessionID);
         return 'a próxima mensagem abre uma tarefa nova.';
       case 'tier': {

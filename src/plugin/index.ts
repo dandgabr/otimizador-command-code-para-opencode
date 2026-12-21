@@ -10,11 +10,13 @@ import { parseCatalog } from '../adapters/commandcode/catalog.ts';
 import { classifyWithLlm, pickClassifierModel } from '../adapters/commandcode/classifier.ts';
 import { DEFAULT_CONFIG, loadConfig, type LoadedConfig } from '../adapters/config.ts';
 import { requestText } from '../adapters/http.ts';
+import { extractUsageFromBody, readSpentToday, recordOnDemandSpend } from '../adapters/ledger.ts';
 import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
 import { appendLine, ensureSecureDir, loadOrCreateSecret, pseudonym, stateDir } from '../adapters/store.ts';
+import { costUsd } from '../core/pricing.ts';
 import type { ModelInfo } from '../core/types.ts';
 import type { WindowUsage } from '../core/windows.ts';
-import { Engine, PROVIDER_ID, ROUTING_MODEL_ID, type DecisionRecord, type Resolved } from './engine.ts';
+import { Engine, PROVIDER_ID, ROUTING_MODEL_ID, TYPICAL_USAGE, type DecisionRecord, type Resolved } from './engine.ts';
 
 import { firstResponse } from './first-response.ts';
 
@@ -312,7 +314,29 @@ const plugin: Plugin.Plugin = {
       knownModelIds: () => known,
       account: () => account,
       quality,
-      spentTodayUsd: () => undefined, // sem ledger on-demand ainda: falha segura (tratado como teto atingido)
+      spentTodayUsd: () => (dir === undefined ? undefined : readSpentToday(dir, new Date())),
+      ...(typeof ctx.permission.assert === 'function'
+        ? {
+            confirmOnDemand: async (req) => {
+              try {
+                await ctx.permission.assert({
+                  sessionID: req.sessionID,
+                  action: 'commandcode.ondemand',
+                  resources: [req.modelId],
+                  metadata: {
+                    taskId: req.taskId,
+                    estimateUsd: req.estimateUsd,
+                    spentTodayUsd: req.spentTodayUsd,
+                    dailyCapUsd: req.dailyCapUsd,
+                  },
+                });
+                return true;
+              } catch {
+                return false;
+              }
+            },
+          }
+        : {}),
       classify: async (prompt) => {
         if (loaded.config.goatQuotaOnly) return undefined;
         const cfg = loaded.config.classifier;
@@ -454,9 +478,22 @@ const plugin: Plugin.Plugin = {
 
     await ctx.session.hook('http.response', async (e) => {
       try {
-        if (e.response.ok || String(e.model.providerID) !== PROVIDER_ID) return;
-        const body = await e.response.clone().text();
-        engine.onHttpError({ sessionID: String(e.sessionID), modelId: String(e.model.id), status: e.response.status, body });
+        if (String(e.model.providerID) !== PROVIDER_ID) return;
+        const modelId = String(e.model.id);
+        if (!e.response.ok) {
+          const body = await e.response.clone().text();
+          engine.onHttpError({ sessionID: String(e.sessionID), modelId, status: e.response.status, body });
+          return;
+        }
+        // Só lê o corpo quando a conta foi confirmada e o modelo não pertence ao plano (evita buffering em streaming).
+        const model = models.find((m) => m.id === modelId);
+        if (dir !== undefined && account !== undefined && model !== undefined && !model.includedInPlan) {
+          const body = await e.response.clone().text();
+          const now = new Date();
+          const usage = extractUsageFromBody(body) ?? TYPICAL_USAGE;
+          const usd = costUsd(model, usage, now);
+          recordOnDemandSpend(dir, usd, now);
+        }
       } catch {
         /* ignora */
       }
