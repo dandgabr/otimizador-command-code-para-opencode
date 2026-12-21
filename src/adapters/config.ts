@@ -40,6 +40,7 @@ export const configSchema = z.strictObject({
   excludeModels: z.array(z.string()).default([]),
   switchPenalty: z.number().min(0).max(2).default(0.15),
   enabled: z.boolean().default(true),
+  ui: z.strictObject({ toast: z.boolean().default(true) }).prefault({}),
   telemetry: z.strictObject({ logPrompts: z.literal(false).default(false) }).prefault({}),
 });
 

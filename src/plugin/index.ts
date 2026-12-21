@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { DEFAULT_CONFIG, loadConfig, type LoadedConfig } from '../adapters/confi
 import { createHistoryStore, wrapQualityWithHistory } from '../adapters/history.ts';
 import { requestText } from '../adapters/http.ts';
 import { extractUsageFromBody, readSpentToday, recordOnDemandSpend } from '../adapters/ledger.ts';
+import { emitNotification } from '../adapters/notifications.ts';
 import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
 import { appendLine, ensureSecureDir, loadOrCreateSecret, pseudonym, stateDir } from '../adapters/store.ts';
 import { costUsd } from '../core/pricing.ts';
@@ -176,6 +178,27 @@ const plugin: Plugin.Plugin = {
     };
     const directPrimaryModels = new Map<string, string>();
     let qualityUnavailable = false;
+    const notify = (
+      title: string,
+      message: string,
+      variant: 'info' | 'success' | 'warning' | 'error',
+      sessionID?: string,
+    ): void => {
+      if (!loaded.config.ui.toast) return;
+      emitNotification(dir, {
+        id: randomUUID(),
+        at: Date.now(),
+        title,
+        message,
+        variant,
+        ...(sessionID === undefined ? {} : { sessionID }),
+      });
+    };
+    let lastConfigWarning = loaded.warnings.join('; ');
+    const escalationsSeen = new Map<string, number>();
+    if (lastConfigWarning !== '') {
+      notify('Roteador Command Code', lastConfigWarning, 'warning');
+    }
     const checkQuota = async (e: {
       request: Request;
       kind: string;
@@ -236,11 +259,13 @@ const plugin: Plugin.Plugin = {
       const attempt = attempts.get(sessionID);
       const blocked = await checkSecurityMode(e.request);
       if (blocked !== undefined) {
+        notify('Modo cibersegurança', 'Chamada bloqueada para modelo restrito.', 'warning', sessionID);
         e.response = blocked;
         return;
       }
       const denial = await checkQuota(e);
       if (denial !== undefined) {
+        notify('Cota GOAT', 'Chamada bloqueada pela política de cota GOAT.', 'warning', sessionID);
         e.response = denial;
         return;
       }
@@ -304,6 +329,11 @@ const plugin: Plugin.Plugin = {
         if (prompt.expiresAt <= now) pendingPrompts.delete(sessionID);
       }
       const next = loadConfig(readText(CONFIG_PATH));
+      const warningText = next.warnings.join('; ');
+      if (warningText !== '' && warningText !== lastConfigWarning) {
+        notify('Roteador Command Code', warningText, 'warning');
+      }
+      lastConfigWarning = warningText;
       if ((loaded.config.goatQuotaOnly || loaded.config.securityMode) && next.warnings.length > 0) return;
       if (next.config.goatQuotaOnly !== loaded.config.goatQuotaOnly) catalogAt = 0;
       loaded = next;
@@ -355,6 +385,11 @@ const plugin: Plugin.Plugin = {
         historyStore.record(outcome.modelId, outcome.category, outcome.success);
       },
       onDecision: (d: DecisionRecord) => {
+        const escCount = d.notices.filter((n) => n.startsWith('sinal de fracasso:')).length;
+        if (escCount > (escalationsSeen.get(d.taskId) ?? 0)) {
+          escalationsSeen.set(d.taskId, escCount);
+          notify('Escalonamento', `Subindo faixa para ${d.modelId} (faixa ${String(d.tier)}).`, 'info', d.sessionID);
+        }
         if (dir === undefined || secret === undefined) return;
         const { sessionID, taskId, ...rest } = d;
         appendLine(dir, 'decisions.jsonl', JSON.stringify({ ...rest, task: pseudonym(secret, taskId), session: pseudonym(secret, sessionID) }));
@@ -468,6 +503,7 @@ const plugin: Plugin.Plugin = {
       delete attempt.failure;
       if (next !== undefined) {
         attempt.next = next;
+        notify('Troca automática', `${attempt.modelId}: ${failure.failure}; tentando ${next.id}.`, 'info', sessionID);
         e.decision = { retry: true, delay: 0 };
       }
     }, { providerID: PROVIDER_ID });

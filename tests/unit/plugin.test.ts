@@ -852,6 +852,44 @@ describe('plugin: gasto on-demand com ledger e confirmação', () => {
     expect(modelHist).toBeDefined();
     expect(Object.values(modelHist ?? {})[0]).toEqual({ successes: 1, trials: 1 });
   });
+
+  it('publica notificações em notifications.jsonl e respeita ui.toast=false', async () => {
+    writeConfig('{ inválido');
+    await boot(routed());
+    const initial = readFileSync(join(stateDir, 'notifications.jsonl'), 'utf8');
+    expect(initial).toContain('configuração com JSONC inválido');
+
+    rmSync(stateDir, { recursive: true, force: true });
+    writeConfig('{ "ui": { "toast": false } }');
+    const quiet = await boot(routed());
+    await quiet.hook('prompt')({ sessionID: 's1', prompt: { text: 'implemente a função' } });
+    await quiet.hook('experimental.model.resolve')({ sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } });
+    await quiet.hook('prompt')({ sessionID: 's1', prompt: { text: 'isso está errado, não funcionou' } });
+    await quiet.hook('experimental.model.resolve')({ sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } });
+    expect(existsSync(join(stateDir, 'notifications.jsonl'))).toBe(false);
+
+    writeConfig('{ "ui": { "toast": true } }');
+    const loud = await boot(routed());
+    await loud.hook('prompt')({ sessionID: 's1', prompt: { text: 'implemente a função' } });
+    await loud.hook('experimental.model.resolve')({ sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } });
+    await loud.hook('prompt')({ sessionID: 's1', prompt: { text: 'isso está errado, não funcionou' } });
+    await loud.hook('experimental.model.resolve')({ sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } });
+    expect(readFileSync(join(stateDir, 'notifications.jsonl'), 'utf8')).toContain('Escalonamento');
+    // Nova decisão na mesma tarefa (ex.: /router profile) não reemite o mesmo escalonamento.
+    loud.h.runCommandTransform();
+    await loud.h.commands[0]?.execute({ sessionID: 's1', prompt: { text: '/router profile qualidade' } });
+    await loud.hook('experimental.model.resolve')({ sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } });
+    const raw = readFileSync(join(stateDir, 'notifications.jsonl'), 'utf8');
+    expect(raw.match(/Escalonamento/g)).toHaveLength(1);
+    expect(raw).not.toContain(CANARY);
+    expect(raw).not.toContain('não funcionou');
+    // Aviso repetido de configuração inválida na recarga não é reemitido.
+    writeConfig('{ inválido');
+    tick?.();
+    tick?.();
+    await flush();
+    expect(readFileSync(join(stateDir, 'notifications.jsonl'), 'utf8').match(/configuração com JSONC inválido/g)).toHaveLength(1);
+  });
 });
 
 describe('plugin: segredo-canário nunca vaza', () => {
