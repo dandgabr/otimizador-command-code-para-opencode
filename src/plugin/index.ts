@@ -124,7 +124,6 @@ const plugin: Plugin.Plugin = {
         if (!res.ok) return;
         const parsed = parseCatalog(JSON.parse(res.text) as unknown, {
           userPlan: goatQuotaOnly ? GOAT_PLAN : account?.planId,
-          extraCredits: (account?.purchasedCredits ?? 0) + (account?.freeCredits ?? 0),
         });
         if (parsed.models.length > 0) {
           models = goatQuotaOnly

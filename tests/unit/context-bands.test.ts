@@ -67,7 +67,7 @@ describe('faixas vindas do catálogo (contextTiers com maxContext)', () => {
   };
 
   it('converte limites superiores em faixas "acima de N" e respeita ±1', () => {
-    const [m] = parseCatalog(catalog, { userPlan: 'individual-go', extraCredits: 0 }).models;
+    const [m] = parseCatalog(catalog, { userPlan: 'individual-go' }).models;
     if (m === undefined) throw new Error('modelo ausente');
     expect(m.priceBands.map((b) => b.overContextTokens)).toEqual([0, 100_000, 200_000]);
     const price = (n: number): number => costUsd(m, { input: n, output: 0, cacheRead: 0, cacheWrite: 0 }, AT) * (1e6 / n);
@@ -78,13 +78,13 @@ describe('faixas vindas do catálogo (contextTiers com maxContext)', () => {
   });
 
   it('modelo sem reasoningEfforts não tem variantes', () => {
-    const [m] = parseCatalog(catalog, { userPlan: 'individual-go', extraCredits: 0 }).models;
+    const [m] = parseCatalog(catalog, { userPlan: 'individual-go' }).models;
     expect(m?.variants).toEqual([]);
   });
 
   it('contextTiers vazio cai na tabela base', () => {
     const c = { data: [{ ...catalog.data[0], pricing: { ...rates(3), contextTiers: [] } }] };
-    const [m] = parseCatalog(c, { userPlan: 'individual-go', extraCredits: 0 }).models;
+    const [m] = parseCatalog(c, { userPlan: 'individual-go' }).models;
     expect(m?.priceBands).toHaveLength(1);
     expect(m?.priceBands[0]?.inputPerM).toBe(3);
   });

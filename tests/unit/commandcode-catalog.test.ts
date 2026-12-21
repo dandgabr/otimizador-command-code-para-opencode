@@ -9,7 +9,7 @@ import type { ModelInfo } from '../../src/core/types.ts';
 import { utc } from './helpers.ts';
 
 const fixture: unknown = JSON.parse(readFileSync(new URL('../fixtures/catalog.json', import.meta.url), 'utf8'));
-const goat: CatalogContext = { userPlan: 'individual-goat', extraCredits: 0 };
+const goat: CatalogContext = { userPlan: 'individual-goat' };
 const get = (id: string, ctx = goat): ModelInfo | undefined => parseCatalog(fixture, ctx).models.find((m) => m.id === id);
 const need = (id: string): ModelInfo => {
   const m = get(id);
@@ -34,10 +34,10 @@ describe('parseCatalog (catálogo real anonimizado)', () => {
     }
   });
 
-  it('crédito comprado NÃO inclui modelo no plano (gasto fica sob a política on-demand); plano desconhecido não inclui nada', () => {
-    expect(get('claude-opus-5-5', { userPlan: 'individual-goat', extraCredits: 5 })?.includedInPlan).toBe(false);
-    expect(get('claude-opus-5-5', { userPlan: 'individual-ultra', extraCredits: 0 })?.includedInPlan).toBe(true);
-    expect(get('claude-haiku-5-5', { userPlan: undefined, extraCredits: 0 })?.includedInPlan).toBe(false);
+  it('includedInPlan depende só de userPlan e minimumPlan; plano desconhecido não inclui nada', () => {
+    expect(get('claude-opus-5-5', { userPlan: 'individual-goat' })?.includedInPlan).toBe(false);
+    expect(get('claude-opus-5-5', { userPlan: 'individual-ultra' })?.includedInPlan).toBe(true);
+    expect(get('claude-haiku-5-5', { userPlan: undefined })?.includedInPlan).toBe(false);
   });
 
   it('faixas de contexto do Haiku: 0,10/0,50 até 100k e acima disso 0,50/2,50', () => {

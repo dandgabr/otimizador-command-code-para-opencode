@@ -31,12 +31,10 @@ export const catalogSchema = z.looseObject({
   refreshAfterSeconds: z.number().positive().optional(),
 });
 
-/** Contexto para montar os modelos: plano e créditos da conta. */
+/** Contexto para montar os modelos: plano da conta. */
 export interface CatalogContext {
   /** Plano do usuário (ex.: `individual-goat`), se conhecido. */
   readonly userPlan: string | undefined;
-  /** Créditos comprados mais gratuitos (> 0 libera tudo). */
-  readonly extraCredits: number;
 }
 
 /** Resultado da leitura do catálogo. */
@@ -79,7 +77,7 @@ function toBands(e: z.infer<typeof entry>): PriceBand[] {
  * Entradas inválidas ou ocultas são descartadas (e contadas), nunca derrubam o catálogo inteiro.
  *
  * @param json - Corpo JSON da resposta.
- * @param ctx - Plano e créditos da conta.
+ * @param ctx - Plano da conta.
  * @returns Modelos, quantidade de rejeitados e intervalo de atualização.
  * @throws {z.ZodError} Se a resposta não tiver o formato mínimo (`data` ausente).
  */

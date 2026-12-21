@@ -17,9 +17,10 @@ Quem assina um plano da Command Code gasta créditos, não dólares, e cada mode
 - Para cada tarefa, estima a faixa de complexidade (1 a 4) e a categoria (bug, refatoração, segurança etc.) com regras locais. Só quando as regras ficam em dúvida consulta um classificador LLM barato, uma vez por tarefa.
 - Escolhe o modelo de menor custo em créditos do plano cujo score de qualidade para a categoria alcança o piso da faixa.
 - Pode trocar automaticamente de modelo se a resposta demorar a começar ou o provedor informar sobrecarga. O roteador cancela a primeira chamada e faz uma tentativa com o próximo modelo elegível. [Ativar e ajustar os prazos](docs/guias/configuracao.md#ativar-a-troca-automática-por-demora)
-- A escolha manual de um modelo fixa a geração principal. Se o modo de cota GOAT estiver ativo, a checagem de cota também se aplica à escolha manual.
+- A escolha manual de um modelo fixa a geração principal. Com `goatQuotaOnly: true`, a geração principal fixada manualmente segue sob as regras do provedor; chamadas roteadas, auxiliares e de subagentes continuam passando pela checagem local de cota.
+- Oferece o modo cibersegurança (`securityMode: true`), que restringe o roteador, o classificador e o gate HTTP aos modelos fora da [lista local de prefixos restritos](src/adapters/commandcode/restrictions.ts) ([configuração](docs/referencia/configuracao.md#chaves)).
 - Manda título de sessão, compactação e geração auxiliar para o modelo mais barato do plano, em qualquer modo.
-- Não gasta fora do plano por decisão própria. O modo on-demand vem desligado e, por enquanto, nenhuma configuração o libera. Créditos avulsos na conta não mudam isso.
+- Não gasta fora do plano por decisão própria. O modo on-demand vem desligado e, por enquanto, nenhuma configuração o libera. Créditos avulsos na conta não tornam modelos fora do plano "incluídos".
 
 ## Início rápido
 
@@ -93,8 +94,6 @@ O que existe hoje e o que ainda é plano:
 | Atualização automática das notas de qualidade (Arena e Artificial Analysis) | Planejado. A tabela atual é manual |
 | Aviso na interface (toast) | Planejado. O roteador só responde ao comando `/router` |
 | Ajuste da nota pelo histórico do usuário | Funções prontas no núcleo, ainda não ligadas ao plugin |
-
-Uma divergência conhecida: se a conta tiver créditos comprados ou gratuitos, o roteador passa a tratar **todos** os modelos como incluídos no plano, e `onDemand: "never"` não os impede. Se esse é o seu caso, remova do `pool` os modelos que você não quer gastar ([detalhes](docs/explicacao/custo-e-janelas.md#plano-e-modelos-incluídos)).
 
 Três coisas dependem de dados que a Command Code não documenta e **não estão confirmadas**:
 

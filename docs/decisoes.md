@@ -53,7 +53,7 @@ Por enquanto, caminho local na lista `plugin` do `opencode.json`. Adiados: bundl
 ## D7. Gasto fora do plano
 `onDemand`: `never` (padrão), `confirm`, `auto` (com teto diário, virada à meia-noite local). `confirm` sem como perguntar age como `never`. A política só vale vinda de `~/.config/opencode/commandcode-router.jsonc`; nenhuma tool do LLM a altera.
 
-**Estado.** A regra `decideOnDemand` está implementada no núcleo com falha segura. No plugin, o gasto do dia é sempre "desconhecido" (não há ledger) e não há como perguntar ao usuário, então `confirm` age como `never` e `auto` bloqueia. Hoje nenhum modo libera gasto por decisão do roteador. Ponto em aberto: com créditos comprados ou gratuitos na conta, `isIncluded` marca todos os modelos como incluídos, o que contorna a política; ver [Custo, créditos e janelas](explicacao/custo-e-janelas.md#plano-e-modelos-incluídos).
+**Estado.** A regra `decideOnDemand` está implementada no núcleo com falha segura. No plugin, o gasto do dia é sempre "desconhecido" (não há ledger) e não há como perguntar ao usuário, então `confirm` age como `never` e `auto` bloqueia. Hoje nenhum modo libera gasto por decisão do roteador. Créditos comprados ou gratuitos não alteram `isIncluded`; ver [Custo, créditos e janelas](explicacao/custo-e-janelas.md#plano-e-modelos-incluídos).
 
 ## D8. Modo Roteamento
 Modelo virtual `commandcode/roteamento`, criado pelo plugin com `model.transform`, com variantes `economia | equilibrio | qualidade`. Ele aponta para um `modelID` real (o `safeFallbackModel`) para que, com o plugin desligado, continue funcionando. Qualquer outro modelo fixado é respeitado. Título e compactação usam o modelo mais barato em qualquer modo.
