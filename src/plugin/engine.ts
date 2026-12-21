@@ -6,6 +6,7 @@ import type { QualityLookup } from '../adapters/benchmarks/manual.ts';
 import type { RouterConfig } from '../adapters/config.ts';
 import { decideBoundary, extractFiles } from '../core/complexity/boundary.ts';
 import { effectiveTier, isComplaint, isRepeat, registerFailure, type EscalationState } from '../core/complexity/escalation.ts';
+import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
 import { classifyHeuristic, type Classification } from '../core/complexity/heuristics.ts';
 import { decideOnDemand } from '../core/policy.ts';
 import { costCredits } from '../core/pricing.ts';
@@ -235,9 +236,22 @@ export class Engine {
     const nowMs = this.#deps.now().getTime();
     const catalog = this.#deps.models();
     return cfg.pool
-      .filter((id) => !cfg.excludeModels.includes(id) && known.has(id) && !this.#unavailableNow(id, nowMs))
+      .filter((id) => !cfg.excludeModels.includes(id) && known.has(id) && !this.#unavailableNow(id, nowMs) && !this.#securityBlocked(id))
       .map((id) => catalog.find((m) => m.id === id))
       .filter((m): m is ModelInfo => m !== undefined);
+  }
+
+  /** `true` se o modo cibersegurança proíbe o modelo (controles do provedor sobre o tema). */
+  #securityBlocked(id: string): boolean {
+    return this.#deps.config().securityMode && blocksSecurityWork(id);
+  }
+
+  /** Modelo seguro para usar agora; no modo cibersegurança, o mais barato do plano que não é bloqueado. */
+  #safeFallback(): Resolved | undefined {
+    const cfg = this.#deps.config();
+    if (!this.#securityBlocked(cfg.safeFallbackModel)) return { id: cfg.safeFallbackModel };
+    const alt = this.#cheapest();
+    return alt === undefined ? undefined : { id: alt };
   }
 
   #unavailableNow(id: string, nowMs: number): boolean {
@@ -405,7 +419,7 @@ export class Engine {
         return cheap === undefined || cheap === e.model.id ? undefined : { id: cheap };
       }
       if (e.model.id !== ROUTING_MODEL_ID) return undefined;
-      const safe = { id: cfg.safeFallbackModel };
+      const safe = this.#safeFallback();
       if (this.disabled) return safe;
 
       const state = this.#sessions.get(e.sessionID);
@@ -429,7 +443,7 @@ export class Engine {
       const pinned: Profile = state.profileOverride ?? fromVariant ?? cfg.profile;
 
       const current = state.selection;
-      const unavailable = current !== undefined && this.#unavailableNow(current.modelId, this.#deps.now().getTime());
+      const unavailable = current !== undefined && (this.#unavailableNow(current.modelId, this.#deps.now().getTime()) || this.#securityBlocked(current.modelId));
       let chosen: Selection;
       if (current === undefined || state.dirty || unavailable) {
         let tier = state.forcedTier ?? effectiveTier(state.esc);
@@ -445,7 +459,7 @@ export class Engine {
       if (!this.#deps.knownModelIds().has(chosen.modelId)) return safe;
       return { id: chosen.modelId, ...(chosen.variant === undefined ? {} : { variant: chosen.variant }) };
     } catch {
-      return e.model.id === ROUTING_MODEL_ID ? { id: this.#deps.config().safeFallbackModel } : undefined;
+      return e.model.id === ROUTING_MODEL_ID ? this.#safeFallback() : undefined;
     }
   }
 

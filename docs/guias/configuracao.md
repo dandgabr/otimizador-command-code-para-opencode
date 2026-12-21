@@ -82,6 +82,18 @@ O plugin consulta a cota nas chamadas roteadas e auxiliares, inclusive na segund
 
 Se você fixar um modelo fora de `roteamento` na sessão principal, o provedor decide se aceita aquela geração. Ela pode usar créditos avulsos conforme as configurações da conta. Veja [os requisitos do modo GOAT](../referencia/configuracao.md#chaves).
 
+## Ativar o modo cibersegurança
+
+Para evitar modelos de provedores que aplicam controles sobre pedidos de segurança da informação, ative `securityMode`:
+
+```jsonc
+{ "securityMode": true }
+```
+
+Com o modo ativo, o roteador remove do `pool` e do classificador os modelos marcados em [`src/adapters/commandcode/restrictions.ts`](../../src/adapters/commandcode/restrictions.ts) e troca o `safeFallbackModel` pelo modelo liberado mais barato do plano.
+
+O gate HTTP retorna `403` (`security_mode_blocked`) antes da requisição sair da máquina para qualquer modelo bloqueado — inclusive em seleção manual fora de `roteamento` — ou para payloads sem ID de modelo legível. A configuração é relida em até 60 segundos; se o arquivo ficar inválido com o modo ativo, a proteção é mantida. Detalhes na [referência de configuração](../referencia/configuracao.md#chaves).
+
 ## Desligar o classificador LLM
 
 Se você não quer que nenhum trecho do prompt vá a um modelo auxiliar, desligue o classificador. A decisão passa a depender só das regras locais:

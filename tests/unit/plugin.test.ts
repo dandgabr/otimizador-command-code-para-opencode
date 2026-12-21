@@ -224,11 +224,17 @@ describe('plugin: uso exclusivo da cota GOAT', () => {
     expect(routed.response).toMatchObject({ status: 403 });
   });
 
-  it('verifica a cota se a sessão estiver indisponível', async () => {
-    writeConfig('{ "goatQuotaOnly": true }');
+  it('mantém o gate de política de modelo numa seleção manual e a cota se a sessão falhar', async () => {
+    writeConfig('{ "goatQuotaOnly": true, "securityMode": true }');
+    const model = { providerID: 'commandcode', id: 'claude-haiku-5-5' };
+    const b = await boot({ sessions: { s1: { model } } });
+    const blocked = { ...request(model.id), sessionID: 's1', kind: 'primary', model };
+    await b.hook('experimental.model.resolve')({ ...blocked, agent: 'build' });
+    await b.hook('http.request')(blocked);
+    expect(await blocked.response?.text()).toContain('security_mode_blocked');
     const unconfirmed = await boot({ sessionGetThrows: true });
     const id = 'deepseek/deepseek-v4-flash';
-    const event = { ...request(id), sessionID: 's1', kind: 'primary', model: { providerID: 'commandcode', id } };
+    const event = { ...request(id), sessionID: 's1', kind: 'primary', model: { ...model, id } };
     await unconfirmed.hook('experimental.model.resolve')({ ...event, agent: 'build' });
     await unconfirmed.hook('http.request')(event);
     expect(await event.response?.text()).toContain('goat_quota_required');
@@ -1007,4 +1013,75 @@ describe('plugin: troca automática por latência', () => {
     expect(upstream).toHaveBeenCalledTimes(3);
   });
 
+});
+
+describe('plugin: modo cibersegurança (gate HTTP e classificador)', () => {
+  const chatRequest = (model: unknown, raw?: string): { model: { id: string }; request: Request; response?: Response } => ({
+    model: { id: 'alias-local' },
+    request: new Request('https://api.commandcode.ai/provider/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${CANARY}` },
+      body: raw ?? JSON.stringify({ model }),
+    }),
+  });
+
+  it('bloqueia com 403 uma chamada a modelo com controles de segurança', async () => {
+    writeConfig('{ "securityMode": true }');
+    const b = await boot(routed());
+    const event = chatRequest('claude-haiku-5-5');
+    await b.hook('http.request')(event);
+    expect(event.response?.status).toBe(403);
+    expect(await event.response?.text()).toContain('security_mode_blocked');
+    expect(b.net.count('/chat/completions')).toBe(0);
+  });
+
+  it('deixa passar modelo liberado e bloqueia payload sem ID legível (falha fechada)', async () => {
+    writeConfig('{ "securityMode": true }');
+    const b = await boot(routed());
+    const allowed = chatRequest('deepseek/deepseek-v4.1-flash');
+    await b.hook('http.request')(allowed);
+    expect(allowed.response).toBeUndefined();
+    for (const event of [chatRequest(42), chatRequest(''), chatRequest('   '), chatRequest(undefined, 'não é json'), chatRequest(undefined, 'null')]) {
+      await b.hook('http.request')(event);
+      expect(event.response?.status).toBe(403);
+    }
+  });
+
+  it('sem o modo, nenhuma checagem é feita', async () => {
+    const b = await boot(routed());
+    const event = chatRequest('claude-haiku-5-5');
+    await b.hook('http.request')(event);
+    expect(event.response).toBeUndefined();
+  });
+
+  it('pode ativar o modo ao recarregar e mantém a proteção se o arquivo ficar inválido', async () => {
+    const b = await boot(routed());
+    const initial = chatRequest('claude-haiku-5-5');
+    await b.hook('http.request')(initial);
+    expect(initial.response).toBeUndefined();
+    writeConfig('{ "securityMode": true }');
+    tick?.();
+    await flush();
+    const blocked = chatRequest('claude-haiku-5-5');
+    await b.hook('http.request')(blocked);
+    expect(blocked.response?.status).toBe(403);
+    expect(await blocked.response?.text()).toContain('security_mode_blocked');
+    writeConfig('{ inválido');
+    tick?.();
+    await flush();
+    const stillBlocked = chatRequest('claude-haiku-5-5');
+    await b.hook('http.request')(stillBlocked);
+    expect(stillBlocked.response?.status).toBe(403);
+    expect(await stillBlocked.response?.text()).toContain('security_mode_blocked');
+  });
+
+  it('o classificador usa só modelos liberados quando o modo está ativo', async () => {
+    writeConfig('{ "securityMode": true }');
+    const b = await boot(routed());
+    await b.hook('prompt')({ sessionID: 's1', prompt: { text: 'dá uma olhada nisso aí' } });
+    await b.hook('experimental.model.resolve')({ sessionID: 's1', agent: 'build', kind: 'primary', model: { providerID: 'commandcode', id: 'roteamento' } });
+    const chats = b.net.calls.filter((c) => c.url.includes('/chat/completions'));
+    expect(chats).toHaveLength(1);
+    expect(JSON.parse(chats[0]?.body ?? '{}')).toMatchObject({ model: 'deepseek/deepseek-v4.1-flash' });
+  });
 });

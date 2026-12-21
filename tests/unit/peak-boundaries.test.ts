@@ -16,7 +16,7 @@ function peakOracle(ms: number): boolean {
   return dow >= 1 && dow <= 5 && ((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10));
 }
 
-const WITHOUT_PEAK: ModelInfo = { id: DEEPSEEK.id, priceBands: DEEPSEEK.priceBands, creditFactor: DEEPSEEK.creditFactor, contextLimit: DEEPSEEK.contextLimit, toolCall: true, includedInPlan: true, variants: [] };
+const WITHOUT_PEAK: ModelInfo = { id: DEEPSEEK.id, priceBands: DEEPSEEK.priceBands, creditFactor: DEEPSEEK.creditFactor, contextLimit: DEEPSEEK.contextLimit, toolCall: true, includedInPlan: true, securityRestricted: false, variants: [] };
 
 // 2026-12-16 é quarta; 18 sexta; 19 sábado; 20 domingo; 21 segunda.
 describe('pico: bordas exatas das janelas 01–04 e 06–10 UTC (quarta)', () => {

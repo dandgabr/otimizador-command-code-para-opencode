@@ -76,6 +76,14 @@ describe('parseCatalog (catálogo real anonimizado)', () => {
   });
 });
 
+describe('modo cibersegurança no catálogo', () => {
+  it('marca os modelos com controles de segurança e deixa livres os demais', () => {
+    expect(get('claude-sonnet-5-5')?.securityRestricted).toBe(true);
+    expect(get('claude-haiku-5-5')?.securityRestricted).toBe(true);
+    expect(get('deepseek/deepseek-v4.1-flash')?.securityRestricted).toBe(false);
+  });
+});
+
 describe('plano', () => {
   it('ordem dos planos e tolerância a sufixos', () => {
     expect(planRank('individual-go')).toBeLessThan(planRank('individual-goat'));

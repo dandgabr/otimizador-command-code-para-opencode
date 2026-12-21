@@ -64,6 +64,7 @@ Regra de dependência: `core/` não importa nada de fora de `core/` e não conhe
 | `commandcode/plan.ts` | Ordem dos planos e `isIncluded` |
 | `commandcode/allowance.ts` | Fator de crédito por modelo (não confirmado) |
 | `commandcode/peak.ts` | Regra de pico do DeepSeek |
+| `commandcode/restrictions.ts` | Tabela de modelos com controles sobre segurança da informação e `blocksSecurityWork` (modo cibersegurança) |
 | `commandcode/errors.ts` | `parseProviderError` |
 | `commandcode/classifier.ts` | Chamada ao classificador LLM, validação da saída e `boundClassification` |
 
