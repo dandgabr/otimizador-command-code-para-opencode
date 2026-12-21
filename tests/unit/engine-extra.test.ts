@@ -375,12 +375,21 @@ describe('Engine.command: respostas completas', () => {
     expect(out).not.toContain('motivos:');
   });
 
-  it('why usa a faixa fixada pelo usuário', async () => {
-    const h = make();
-    prompt(h, 'a', 'renomeie foo para bar');
-    await h.engine.resolve(route('a'));
-    h.engine.command('a', 'tier 4');
-    expect(h.engine.command('a', 'why')).toContain('faixa 4');
+  it('why usa a faixa fixada pelo usuário e inclui atribuição Arena apenas quando presente na fonte', async () => {
+    const withArena = make({ quality: { asOf: '2026-12-17', source: 'Arena (CC-BY-4.0)', get: () => ({ score: 0.7, imputed: false }) } });
+    prompt(withArena, 'a', 'renomeie foo para bar');
+    await withArena.engine.resolve(route('a'));
+    withArena.engine.command('a', 'tier 4');
+    const arenaOut = withArena.engine.command('a', 'why');
+    expect(arenaOut).toContain('faixa 4');
+    expect(arenaOut).toContain('notas: 2026-12-17 (inclui Chatbot Arena, CC BY 4.0)');
+
+    const withoutArena = make({ quality: { asOf: '2026-12-17', get: () => ({ score: 0.7, imputed: false }) } });
+    prompt(withoutArena, 'b', 'renomeie foo para bar');
+    await withoutArena.engine.resolve(route('b'));
+    const plainOut = withoutArena.engine.command('b', 'why');
+    expect(plainOut).toContain('notas: 2026-12-17');
+    expect(plainOut).not.toContain('Arena');
   });
 
   it('atribui falha ao modelo que falhou, sucesso ao encerrar tarefa e exibe histórico em why', async () => {

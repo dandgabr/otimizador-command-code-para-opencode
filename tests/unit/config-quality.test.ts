@@ -20,10 +20,11 @@ describe('loadConfig', () => {
     const r = loadConfig(`{
       // gasto
       "onDemand": "confirm", "dailyOnDemandCapUsd": 2,
+      "allowanceOverrides": { "claude-sonnet-5-5": 15 },
       /* perfil */ "profile": "economia",
     }`);
     expect(r.warnings).toEqual([]);
-    expect(r.config).toMatchObject({ onDemand: 'confirm', dailyOnDemandCapUsd: 2, profile: 'economia' });
+    expect(r.config).toMatchObject({ onDemand: 'confirm', dailyOnDemandCapUsd: 2, profile: 'economia', allowanceOverrides: { 'claude-sonnet-5-5': 15 } });
   });
 
   it.each([
@@ -33,6 +34,8 @@ describe('loadConfig', () => {
     ['chave desconhecida', '{"onDemandd":"auto"}'],
     ['logPrompts true é proibido', '{"telemetry":{"logPrompts":true}}'],
     ['limiar fora da faixa', '{"classifier":{"confidenceThreshold":2}}'],
+    ['cota sobrescrita não positiva', '{"allowanceOverrides":{"m":0}}'],
+    ['cota sobrescrita subnormal', '{"allowanceOverrides":{"m":0.001}}'],
     ['não é objeto', '[1,2]'],
   ])('%s: cai em TODOS os padrões (on-demand never) com aviso', (_n, text) => {
     const r = loadConfig(text);
@@ -82,6 +85,8 @@ describe('qualidade manual', () => {
   it('tabela sem nenhuma categoria preenchida cai na nota conservadora', () => {
     const empty = createQualityLookup({ asOf: '2026-01-01', models: { x: Object.fromEntries(CATEGORIES.map((c) => [c, null])) } });
     expect(empty.get('x', 'bug').score).toBe(UNKNOWN_MODEL_SCORE);
+    expect(empty.source).toBeUndefined();
+    expect(q.source).toContain('Arena');
   });
 
   it('arquivo mal formado é rejeitado', () => {

@@ -22,6 +22,8 @@ export interface QualityScore {
 export interface QualityLookup {
   /** Data de referência dos dados (ISO). */
   readonly asOf: string;
+  /** Descrição da fonte dos dados, quando informada. */
+  readonly source?: string;
   /**
    * Nota de um modelo numa categoria.
    *
@@ -50,6 +52,7 @@ export function createQualityLookup(json: unknown): QualityLookup {
   const file = qualityFileSchema.parse(json);
   return {
     asOf: file.asOf,
+    ...(file.source === undefined ? {} : { source: file.source }),
     get(modelId, category) {
       const row = file.models[modelId];
       if (row === undefined) return { score: UNKNOWN_MODEL_SCORE, imputed: true };

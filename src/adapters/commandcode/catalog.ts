@@ -31,10 +31,12 @@ export const catalogSchema = z.looseObject({
   refreshAfterSeconds: z.number().positive().optional(),
 });
 
-/** Contexto para montar os modelos: plano da conta. */
+/** Contexto para montar os modelos: plano da conta e tabela opcional de cotas. */
 export interface CatalogContext {
   /** Plano do usuário (ex.: `individual-goat`), se conhecido. */
   readonly userPlan: string | undefined;
+  /** Tabela de cotas em US$ por 100 créditos (padrão: GOAT). */
+  readonly allowances?: Readonly<Record<string, number>>;
 }
 
 /** Resultado da leitura do catálogo. */
@@ -77,7 +79,7 @@ function toBands(e: z.infer<typeof entry>): PriceBand[] {
  * Entradas inválidas ou ocultas são descartadas (e contadas), nunca derrubam o catálogo inteiro.
  *
  * @param json - Corpo JSON da resposta.
- * @param ctx - Plano da conta.
+ * @param ctx - Plano da conta e tabela opcional de cotas.
  * @returns Modelos, quantidade de rejeitados e intervalo de atualização.
  * @throws {z.ZodError} Se a resposta não tiver o formato mínimo (`data` ausente).
  */
@@ -98,7 +100,7 @@ export function parseCatalog(json: unknown, ctx: CatalogContext): ParsedCatalog 
       id: e.id,
       priceBands: toBands(e),
       ...(peak === undefined ? {} : { peak }),
-      creditFactor: creditFactorFor(e.id).factor,
+      creditFactor: creditFactorFor(e.id, ctx.allowances).factor,
       contextLimit: e.context_length,
       toolCall: true,
       includedInPlan: isIncluded(e.minimumPlan, ctx.userPlan),

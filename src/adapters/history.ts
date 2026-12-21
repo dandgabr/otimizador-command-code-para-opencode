@@ -120,6 +120,7 @@ export function wrapQualityWithHistory(
 ): QualityLookup {
   return {
     asOf: base.asOf,
+    ...(base.source === undefined ? {} : { source: base.source }),
     get(modelId, category) {
       const score = base.get(modelId, category);
       const h = history.get(modelId, category);

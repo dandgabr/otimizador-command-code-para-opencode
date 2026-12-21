@@ -111,5 +111,9 @@ describe('wrapQualityWithHistory', () => {
     store.record('m1', 'bug', true); // 10/10 = 1.0 -> +0.20 sobre baseline 0.75
     expect(wrapped.get('m1', 'bug').score).toBeCloseTo(0.6, 10);
     expect(wrapped.get('m1', 'bug').imputed).toBe(true);
+    expect(wrapped.source).toBeUndefined();
+
+    const withSource = wrapQualityWithHistory({ ...base, source: 'Arena (CC-BY-4.0)' }, store);
+    expect(withSource.source).toBe('Arena (CC-BY-4.0)');
   });
 });

@@ -99,4 +99,53 @@ describe('CLI ccr', () => {
     expect(await runCli(['install', '--config-dir'], badFlag.io)).toBe(1);
     expect(badFlag.err.join('\n')).toContain('exige um valor');
   });
+
+  it('calibrate audita cotas do plano e sonda monthlyCredits sem vazar a chave', async () => {
+    const repo = makeDir();
+    const cfg = makeDir();
+    mkdirSync(join(cfg, 'opencode'), { recursive: true });
+    writeFileSync(join(cfg, 'opencode', 'commandcode-router.jsonc'), '{ "allowanceOverrides": { "modelo/novo": 25 } }');
+    const catalog = {
+      data: [
+        { id: 'claude-sonnet-5-5', minimumPlan: 'individual-goat', context_length: 100000, pricing: { inputCost: 1, outputCost: 2 } },
+        { id: 'modelo/novo', minimumPlan: 'individual-goat', context_length: 100000, pricing: { inputCost: 1, outputCost: 2 } },
+        { id: 'modelo/sem-cota', minimumPlan: 'individual-goat', context_length: 100000, pricing: { inputCost: 1, outputCost: 2 } },
+      ],
+    };
+    const fetchImpl = vi.fn((url: string) => {
+      if (url.includes('/provider/v1/models')) return Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 }));
+      if (url.includes('/billing/credits')) return Promise.resolve(new Response(JSON.stringify({ credits: { monthlyCredits: 42, purchasedCredits: 0, freeCredits: 0 } }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ data: { status: 'active', planId: 'individual-goat' } }), { status: 200 }));
+    }) as unknown as typeof fetch;
+
+    const ok = makeIo({ XDG_CONFIG_HOME: cfg, CMD_API_KEY: 'sk-CANARY-CALIBRATE' }, repo, fetchImpl);
+    expect(await runCli(['calibrate'], ok.io)).toBe(0);
+    const out = ok.out.join('\n');
+    expect(out).toContain('plano: individual-goat');
+    expect(out).toContain('monthlyCredits: 42');
+    expect(out).toContain('modelo/sem-cota');
+    expect(out).not.toContain('modelo/novo');
+    expect(out).not.toContain('sk-CANARY-CALIBRATE');
+
+    // Modo sonda com duas leituras usa probeBillingSemantics.
+    const probeRes = makeIo({ XDG_CONFIG_HOME: cfg, CMD_API_KEY: 'sk-CANARY-CALIBRATE' }, repo, fetchImpl);
+    expect(await runCli(['calibrate', '--before-credits', '52', '--model', 'claude-sonnet-5-5', '--usd', '1'], probeRes.io)).toBe(0);
+    expect(probeRes.out.join('\n')).toContain('semântica: remaining');
+    expect(probeRes.out.join('\n')).toContain('cota implícita US$/100 créd.: 10.00');
+
+    // Config inválida gera aviso em stderr.
+    const badCfg = makeDir();
+    mkdirSync(join(badCfg, 'opencode'), { recursive: true });
+    writeFileSync(join(badCfg, 'opencode', 'commandcode-router.jsonc'), '{ quebrado');
+    const warnRes = makeIo({ XDG_CONFIG_HOME: badCfg }, repo, fetchImpl);
+    expect(await runCli(['calibrate'], warnRes.io)).toBe(0);
+    expect(warnRes.err.join('\n')).toContain('JSONC inválido');
+
+    // Quando billing falha e catálogo retorna 503.
+    const failing = vi.fn(() => Promise.resolve(new Response('{}', { status: 503 }))) as unknown as typeof fetch;
+    const failRes = makeIo({ XDG_CONFIG_HOME: cfg, CMD_API_KEY: 'sk-CANARY-CALIBRATE' }, repo, failing);
+    expect(await runCli(['calibrate', '--plan', 'individual-pro'], failRes.io)).toBe(1);
+    expect(failRes.err.join('\n')).not.toContain('sk-CANARY-CALIBRATE');
+    expect(failRes.err.join('\n')).toContain('individual-goat');
+  });
 });

@@ -2,8 +2,13 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fetchArenaScores, fetchArtificialAnalysisScores, mergeBenchmarks } from '../adapters/benchmarks/refresh.ts';
+import { mergeAllowances } from '../adapters/commandcode/allowance.ts';
+import { COMMANDCODE_HOSTS, fetchAccount } from '../adapters/commandcode/billing.ts';
+import { auditCatalogAllowances, probeBillingSemantics } from '../adapters/commandcode/calibrate.ts';
+import { parseCatalog } from '../adapters/commandcode/catalog.ts';
+import { loadConfig } from '../adapters/config.ts';
 import { runDoctor, summarizeStats } from '../adapters/doctor.ts';
-import { redact } from '../adapters/http.ts';
+import { redact, requestText } from '../adapters/http.ts';
 import { installPlugin, uninstallPlugin } from '../adapters/install.ts';
 import { stateDir, writeFileAtomic } from '../adapters/store.ts';
 
@@ -56,6 +61,7 @@ const USAGE = [
   '  install [--copy] [--tui] [--dry-run]      instala loaders em ~/.config/opencode/plugins/',
   '  uninstall [--dry-run]                     remove arquivos gerenciados pelo roteador',
   '  refresh-benchmarks [--dry-run]            atualiza data/quality-manual.json (Arena + AA)',
+  '  calibrate [--plan <plano>] [--before-credits <n> --model <id> --usd <n>]  audita cotas e sonda billing',
   '  stats                                     resume decisões, gasto do dia e histórico local',
   '  help                                      exibe esta ajuda',
 ].join('\n');
@@ -130,6 +136,69 @@ export async function runCli(argv: readonly string[], io: CliIo = defaultIo): Pr
           writeFileAtomic(qualityPath, `${JSON.stringify(merged, null, 2)}\n`);
         }
         io.out(`benchmarks processados: arena=${String(arena.length)}, aa=${String(aa.length)}, asOf=${asOf}${rest.includes('--dry-run') ? ' (simulação)' : ''}`);
+        return 0;
+      }
+      case 'calibrate': {
+        const cfgText = (() => {
+          try {
+            return readRegularFile(configPath);
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+              io.err(`aviso: não foi possível ler ${configPath}; usando padrões.`);
+            }
+            return undefined;
+          }
+        })();
+        const loaded = loadConfig(cfgText);
+        for (const w of loaded.warnings) io.err(`aviso: ${w}`);
+        const allowances = mergeAllowances(loaded.config.allowanceOverrides);
+        let plan = flagValue(rest, '--plan');
+        const beforeRaw = flagValue(rest, '--before-credits');
+        const probeModel = flagValue(rest, '--model');
+        const probeUsdRaw = flagValue(rest, '--usd');
+        let monthlyCredits: number | undefined;
+        const apiKey = env['CMD_API_KEY'];
+        if (apiKey !== undefined && apiKey !== '') {
+          try {
+            const acc = await fetchAccount(apiKey, Date.now(), io.fetchImpl);
+            plan ??= acc.planId;
+            monthlyCredits = acc.monthlyCredits;
+          } catch {
+            io.err('aviso: não foi possível ler billing/credits; seguindo apenas com o catálogo.');
+          }
+        }
+        const effectivePlan = plan ?? 'individual-goat';
+        if (effectivePlan !== 'individual-goat') {
+          io.err(`aviso: a tabela embutida de cotas é do plano individual-goat; revise fatores para ${effectivePlan}.`);
+        }
+        const cat = await requestText('https://api.commandcode.ai/provider/v1/models?view=client', {
+          allowedHosts: COMMANDCODE_HOSTS,
+          ...(io.fetchImpl === undefined ? {} : { fetchImpl: io.fetchImpl }),
+        });
+        if (!cat.ok) {
+          io.err(`erro: catálogo respondeu HTTP ${String(cat.status)}`);
+          return 1;
+        }
+        const parsed = parseCatalog(JSON.parse(cat.text) as unknown, { userPlan: effectivePlan, allowances });
+        const inPlan = parsed.models.filter((m) => m.includedInPlan);
+        const missing = auditCatalogAllowances(parsed.models, allowances);
+        io.out(`plano: ${effectivePlan}`);
+        if (monthlyCredits !== undefined) {
+          if (beforeRaw !== undefined && probeModel !== undefined && probeUsdRaw !== undefined) {
+            const probe = probeBillingSemantics(
+              { monthlyCredits: Number(beforeRaw) },
+              { monthlyCredits },
+              probeModel,
+              Number(probeUsdRaw),
+            );
+            io.out(`monthlyCredits: ${String(monthlyCredits)} (semântica: ${probe.monthlyCreditsSemantics}, delta: ${String(probe.deltaCredits)}${probe.impliedAllowanceUsd === undefined ? '' : `, cota implícita US$/100 créd.: ${probe.impliedAllowanceUsd.toFixed(2)}`})`);
+          } else {
+            io.out(`monthlyCredits: ${String(monthlyCredits)} (semântica: não confirmada em leitura única)`);
+          }
+        }
+        io.out(`modelos no plano: ${String(inPlan.length)}`);
+        if (missing.length === 0) io.out('todos os modelos do plano têm fator de cota conhecido.');
+        else io.out(`sem fator confirmado (${String(missing.length)}): ${missing.join(', ')}`);
         return 0;
       }
       case 'stats': {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Model, Plugin } from '@opencode/plugin';
 import { createQualityLookup, type QualityLookup } from '../adapters/benchmarks/manual.ts';
 import { CircuitBreaker } from '../adapters/breaker.ts';
-import { creditFactorFor } from '../adapters/commandcode/allowance.ts';
+import { creditFactorFor, mergeAllowances } from '../adapters/commandcode/allowance.ts';
 import { fetchAccount, ACCOUNT_API, COMMANDCODE_HOSTS, type AccountState } from '../adapters/commandcode/billing.ts';
 import { parseCatalog } from '../adapters/commandcode/catalog.ts';
 import { classifyWithLlm, pickClassifierModel } from '../adapters/commandcode/classifier.ts';
@@ -124,13 +124,16 @@ const plugin: Plugin.Plugin = {
       if (nowMs - catalogAt < CATALOG_TTL_MS) return;
       catalogAt = nowMs;
       const goatQuotaOnly = loaded.config.goatQuotaOnly;
+      const allowances = mergeAllowances(loaded.config.allowanceOverrides);
       try {
         const res = await requestText(CATALOG_URL, { allowedHosts: COMMANDCODE_HOSTS, timeoutMs: 5000 });
         if (!res.ok) return;
         const parsed = parseCatalog(JSON.parse(res.text) as unknown, {
           userPlan: goatQuotaOnly ? GOAT_PLAN : account?.planId,
+          allowances,
         });
         if (parsed.models.length > 0) {
+          // Em modo goatQuotaOnly, exige cota confirmada na tabela embutida (override só recalibra fator de custo de modelos já incluídos).
           models = goatQuotaOnly
             ? parsed.models.filter((model) => model.includedInPlan && creditFactorFor(model.id).known)
             : parsed.models;
@@ -335,7 +338,7 @@ const plugin: Plugin.Plugin = {
       }
       lastConfigWarning = warningText;
       if ((loaded.config.goatQuotaOnly || loaded.config.securityMode) && next.warnings.length > 0) return;
-      if (next.config.goatQuotaOnly !== loaded.config.goatQuotaOnly) catalogAt = 0;
+      if (next.config.goatQuotaOnly !== loaded.config.goatQuotaOnly || JSON.stringify(next.config.allowanceOverrides) !== JSON.stringify(loaded.config.allowanceOverrides)) catalogAt = 0;
       loaded = next;
       void refreshAll();
     }, 60_000);

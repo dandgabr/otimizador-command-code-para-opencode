@@ -637,10 +637,13 @@ export class Engine {
         const sel = s.selection;
         const acc = this.#deps.account();
         const hist = this.#deps.historyOf?.(sel.modelId, s.route.category);
+        const q = this.#deps.quality;
+        const hasArena = /arena/i.test(q.source ?? '');
         return [
           `roteador ${this.disabled ? 'desligado' : 'ligado'} · plano ${acc?.planId ?? 'desconhecido'}`,
           `tarefa ${s.taskId}: faixa ${String(s.forcedTier ?? effectiveTier(s.esc))}, categoria ${c?.category ?? '?'} (confiança ${String(c?.confidence ?? '?')})`,
           `modelo: ${sel.modelId}${sel.variant === undefined ? '' : `#${sel.variant}`} · ${sel.reason}`,
+          `notas: ${q.asOf}${hasArena ? ' (inclui Chatbot Arena, CC BY 4.0)' : ''}`,
           ...(hist !== undefined && hist.trials >= DEFAULT_HISTORY.minTrials
             ? [`histórico: ${String(hist.successes)}/${String(hist.trials)} tarefas`]
             : []),
