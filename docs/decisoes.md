@@ -8,12 +8,12 @@ Cada decisão termina com uma linha **Estado**, que compara o texto com o códig
 |---|---|
 | D1 Complexidade e fronteira | Implementada, com duas diferenças (abaixo) |
 | D2 Função de custo | Implementada; a pressão desloca o piso, não o custo |
-| D3 Qualidade | Tabela manual implementada; atualização automática planejada |
-| D4 Estado da conta | Billing e erros implementados; contabilidade local planejada |
-| D5 Linguagem e execução | Plugin implementado; CLI planejada |
-| D6 Empacotamento | Caminho local funciona; bundle e npm planejados |
-| D7 Gasto fora do plano | Política implementada no núcleo; ledger e confirmação planejados |
-| D8 Modo Roteamento | Implementada |
+| D3 Qualidade | Implementada (tabela manual, `ccr refresh-benchmarks` e ajuste por histórico local) |
+| D4 Estado da conta | Implementada (billing, erros e ledger diário local; `monthlyCredits` segue não confirmado) |
+| D5 Linguagem e execução | Implementada (plugin em TS direto, CLI `ccr` e build `dist/` só para npm) |
+| D6 Empacotamento | Implementada (`ccr install` com referência/`--copy`, `dist/` e workflow OIDC; 1ª publicação pendente) |
+| D7 Gasto fora do plano | Implementada (`never`, `confirm` via `ctx.permission.assert` e `auto` com ledger diário) |
+| D8 Modo Roteamento | Implementada (inclui atribuição Arena em `/router why` e toasts via plugin TUI) |
 
 ## D1. Complexidade e fronteira de tarefa
 - Heurística em código primeiro (`core/complexity/heuristics.ts`). Se a confiança ficar abaixo do limiar θ, **um** classificador LLM barato roda **uma vez por tarefa**.
@@ -33,27 +33,27 @@ Minimiza **créditos do plano**, não dólares: `US$ estimado × fator de cota d
 ## D3. Qualidade
 Arena (HF, CC-BY-4.0) e AA (API gratuita) atualizadas por `ccr refresh-benchmarks`; Vals só manual. Notas normalizadas em [0, 1] contra um pool fixo; nota imputada é marcada. Ajuste pelo histórico do usuário: no máximo ±20%, só com n ≥ 10 por par (modelo, categoria).
 
-**Estado.** Tabela manual (`data/quality-manual.json`, `asOf` 2026-12-17) e leitura implementadas. O comando `ccr refresh-benchmarks` e a atualização automática da Arena e da Artificial Analysis são **planejados**. As funções de normalização, combinação e ajuste por histórico existem em `core/quality.ts` e têm teste, mas o plugin ainda não as usa. Ver [Benchmarks](explicacao/benchmarks.md).
+**Estado.** Implementada. A tabela manual (`data/quality-manual.json`, `asOf` 2026-12-17) e a leitura (`benchmarks/manual.ts`) funcionam junto com `ccr refresh-benchmarks` (`benchmarks/refresh.ts`), que consulta Arena e Artificial Analysis preservando métricas curadas. O ajuste pelo histórico local (`adapters/history.ts` + `adjustByHistory` em `core/quality.ts`) está ligado ao plugin e persiste em `quality-history.json`. Ver [Benchmarks](explicacao/benchmarks.md).
 
 ## D4. Estado da conta
 Billing não documentado da Command Code (`/v1/billing/*`) como fonte principal, só com GET. Contabilidade local e os erros 403/429 como reserva. Nunca bloqueia o uso. **Risco aceito:** são endpoints sem contrato público, podem mudar ou ter restrição de uso. Se o spike mostrar que a chave do OpenCode não é aceita, o adapter nem é escrito.
 
-**Estado.** Implementado: leitura de créditos, janelas e assinatura só com `GET`, disjuntor (3 falhas, 30 min) e interpretação dos erros 403 e 429. A **contabilidade local** de gasto não existe. O significado de `monthlyCredits` segue não confirmado.
+**Estado.** Implementada: leitura de créditos, janelas e assinatura só com `GET`, disjuntor (3 falhas, 30 min), interpretação dos erros 403 e 429 e contabilidade local diária de gasto on-demand (`adapters/ledger.ts`, arquivo `on-demand-ledger.json`). O significado de `monthlyCredits` segue não confirmado externamente, mas pode ser sondado com `ccr calibrate --before-credits <n> --model <id> --usd <n>`.
 
 ## D5. Linguagem e execução
 TypeScript estrito, 100% do repositório. Sem build: o OpenCode carrega `src/plugin/index.ts` direto e a CLI roda com `node src/cli/ccr.ts` (type stripping, por isso `erasableSyntaxOnly`). Sem daemon.
 
-**Estado.** O plugin roda direto do TypeScript. A CLI `ccr` (`doctor`, `refresh-benchmarks` e outros) é **planejada**; o script `npm run ccr` aponta para `src/cli/ccr.ts`, que ainda não existe.
+**Estado.** Implementada. No clone local, o plugin e a CLI `src/cli/ccr.ts` (`doctor`, `install`, `uninstall`, `refresh-benchmarks`, `calibrate`, `stats`) rodam direto do TypeScript no Node 26. Para publicação no npm (já que o Node bloqueia type stripping dentro de `node_modules/`), `tsconfig.build.json` gera `dist/` apenas no empacotamento (`npm run build` / `prepack`).
 
 ## D6. Empacotamento
 Por enquanto, caminho local na lista `plugin` do `opencode.json`. Adiados: bundle copiado para `~/.config/opencode/plugins/` e publicação no npm.
 
-**Estado.** Validado nos testes ponta a ponta: um arquivo `plugins/ccr.ts` no diretório de configuração do OpenCode com `export { default } from '/caminho/src/plugin/index.ts';`. O caminho local na lista `plugin` do `opencode.json` é a alternativa prevista, ainda sem teste ponta a ponta. Instalador e desinstalador, bundle e npm são planejados. Ver [Instalação local](guias/instalacao-local.md).
+**Estado.** Implementada. `ccr install` cria `plugins/ccr.ts` (e opcionalmente `plugins/ccr-tui.ts` com `--tui`) por referência ou cópia (`--copy`), com suporte automático tanto ao clone (`src/`) quanto ao pacote instalado (`dist/`), backup `.bak` e recusa de symlinks. O `package.json` expõe `exports` (`.` e `./tui`), `bin.ccr` e `files: ["dist/", ...]`, e `.github/workflows/publish.yml` publica via OIDC Trusted Publishing. A primeira publicação manual no npmjs.com permanece pendente. Ver [Instalação local](guias/instalacao-local.md).
 
 ## D7. Gasto fora do plano
 `onDemand`: `never` (padrão), `confirm`, `auto` (com teto diário, virada à meia-noite local). `confirm` sem como perguntar age como `never`. A política só vale vinda de `~/.config/opencode/commandcode-router.jsonc`; nenhuma tool do LLM a altera.
 
-**Estado.** A regra `decideOnDemand` está implementada no núcleo com falha segura. No plugin, o gasto do dia é sempre "desconhecido" (não há ledger) e não há como perguntar ao usuário, então `confirm` age como `never` e `auto` bloqueia. Hoje nenhum modo libera gasto por decisão do roteador. Ponto em aberto: com créditos comprados ou gratuitos na conta, `isIncluded` marca todos os modelos como incluídos, o que contorna a política; ver [Custo, créditos e janelas](explicacao/custo-e-janelas.md#plano-e-modelos-incluídos).
+**Estado.** Implementada. A regra `decideOnDemand` é alimentada no plugin pelo ledger diário (`readSpentToday` / `recordOnDemandSpend` em `adapters/ledger.ts`, virada local e falha segura em arquivo corrompido/symlink) e por `confirmOnDemand`, conectado a `ctx.permission.assert`. Quando `ctx.permission.assert` não está disponível, `confirm` age como `never`; sem `account` confirmada ou com resposta fora de formato, o gasto continua bloqueado. Créditos comprados ou gratuitos não alteram `isIncluded`; ver [Custo, créditos e janelas](explicacao/custo-e-janelas.md#plano-e-modelos-incluídos).
 
 ## D8. Modo Roteamento
 Modelo virtual `commandcode/roteamento`, criado pelo plugin com `model.transform`, com variantes `economia | equilibrio | qualidade`. Ele aponta para um `modelID` real (o `safeFallbackModel`) para que, com o plugin desligado, continue funcionando. Qualquer outro modelo fixado é respeitado. Título e compactação usam o modelo mais barato em qualquer modo.
@@ -63,8 +63,8 @@ Modelo virtual `commandcode/roteamento`, criado pelo plugin com `model.transform
 ## Riscos aceitos e notas
 - `@opencode/plugin` fica em `devDependencies` e é usado só com `import type`. Os avisos transitivos de `glob`, `minimatch` e `tar` na cadeia dele (além de `minimatch` e `qs` no Stryker) são mitigados por `overrides` em `package.json`.
 - A API de plugins v2 é marcada como experimental. A versão dos tipos fica fixada em `2.5.1`, igual ao binário instalado.
-- Os fatores de cota por modelo (`planAllowanceUsd`) vêm de uma página não documentada e **não estão confirmados**. A tabela fica em `src/adapters/commandcode/allowance.ts` (`GOAT_ALLOWANCE_USD`, versão `2026-12-17`), versionada com o código. O arquivo `data/allowance-defaults.json` e o comando de calibração, previstos no plano, não existem.
-- Arena: atribuição CC-BY-4.0 obrigatória. Hoje consta no README e em `docs/explicacao/benchmarks.md`; a resposta de `/router why` ainda não a mostra. AA: só pela API, dentro de 100 requisições por dia.
+- Os fatores de cota por modelo (`planAllowanceUsd`) vêm de uma página não documentada e **não estão confirmados**. A tabela padrão fica em `src/adapters/commandcode/allowance.ts` (`GOAT_ALLOWANCE_USD`, versão `2026-12-17`). O usuário pode recalibrá-los por `allowanceOverrides` na configuração e auditar modelos sem cota com `ccr calibrate` (`src/adapters/commandcode/calibrate.ts`).
+- Arena: atribuição CC-BY-4.0 obrigatória. Consta no README, em `docs/explicacao/benchmarks.md`, em `ccr doctor` e na resposta de `/router why` (linha `notas: <asOf> (inclui Chatbot Arena, CC BY 4.0)` quando a fonte inclui Arena). AA: só pela API, dentro de 100 requisições por dia.
 
 ## Resultados dos spikes (17/12/2026, OpenCode v2.5.1, `--standalone` com `OPENCODE_CONFIG_DIR` isolado)
 | Spike | Resultado | Consequência no desenho |

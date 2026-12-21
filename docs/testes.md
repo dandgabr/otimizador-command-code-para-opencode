@@ -61,8 +61,8 @@ Custo estimado: US$ 0,01 a 0,02 por execução; teto de US$ 0,05 conferido por `
 | Integração (I) em `tests/integration/` e ponta a ponta (E) em `tests/e2e/` | Pastas **vazias**. Os cenários E1 a E7 estão especificados, mas não automatizados. O E2E foi feito à mão durante os spikes |
 | Mutação (M) | `npm run mutate` roda o Stryker (`stryker.config.json`) sobre `src/core/**` e `src/adapters/commandcode/errors.ts` e falha abaixo de 85%. Última medição local: 98,95% |
 | Matriz de fusos horários | `npm run test:tz` roda a suíte inteira sob `UTC`, `America/Sao_Paulo`, `America/New_York` e `Europe/Lisbon` |
-| Instalador (testes de idempotência e restauração) | Planejado junto com o instalador, que não existe |
-| `ccr doctor` (E7) | Planejado, junto com a CLI |
+| Instalador (testes de idempotência, backup, symlink e restauração) | Implementado em `tests/unit/install.test.ts` (inclui suporte a `src/` e `dist/`) |
+| `ccr doctor`, `calibrate`, `refresh-benchmarks`, `stats` e CLI | Implementados em `tests/unit/doctor.test.ts`, `calibrate.test.ts`, `benchmarks-refresh.test.ts` e `cli-ccr.test.ts` |
 | Meta de desempenho (`resolve` com p99 < 2 ms) | Medida em `tests/unit/resolve-performance.test.ts` (10 mil chamadas, sem I/O) |
 
 Como rodar:
@@ -101,8 +101,6 @@ As metas de mutação em `adapters/` (≥ 70%) são cobertas na prática pelo me
 | Item | Motivo | Verificação |
 |---|---|---|
 | **E2E real (E1 a E7)** com `opencode run --standalone` | Exige o binário do OpenCode e uma **credencial paga** da Command Code (cada execução custa de US$ 0,01 a 0,02). A CI é pública, aberta a PRs de forks, e não pode ter segredo: um PR malicioso o exfiltraria. Também depende de horário (fora do pico do DeepSeek) e de uma API não documentada | **Manual, local, antes de cada release**, por quem tem a chave, seguindo a tabela [E2E (smoke)](#e2e-smoke) acima. Registre no PR de release a saída de `opencode stats --json` (teto de US$ 0,05) |
-| Instalador idempotente e reversível | O instalador ainda não existe | Planejado |
-| `ccr doctor` (E7) | A CLI ainda não existe | Planejado |
 | Precisão e recall da fronteira de tarefa em 100 diálogos rotulados (D1) | Conjunto rotulado ainda não existe | Planejado |
 | Revisão de dependências do PR, CodeQL e Scorecard | Dependem do GitHub (grafo de dependências, configuração padrão, publicação do resultado) | Só rodam lá |
 

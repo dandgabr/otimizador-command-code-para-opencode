@@ -26,15 +26,13 @@ npm run check
 
 O comando roda checagem de tipos, lint e testes com cobertura. Se terminar sem erro, o código está íntegro.
 
-## 2. Aponte o OpenCode para o plugin
+## 2. Instale o loader no OpenCode
 
-Crie o arquivo `plugins/ccr.ts` dentro do diretório de configuração do OpenCode, normalmente `~/.config/opencode`. Troque o caminho pelo do seu clone:
-
-```ts
-export { default } from '/caminho/absoluto/para/commandcode-router/src/plugin/index.ts';
+```bash
+npm run ccr -- install --tui
 ```
 
-Esse é o caminho validado nos testes ponta a ponta. Há uma alternativa pela lista `plugin` do `opencode.json`, descrita no [guia de instalação](guias/instalacao-local.md).
+O comando cria `plugins/ccr.ts` (e `plugins/ccr-tui.ts` para avisos de toast) em `~/.config/opencode/plugins/` apontando para o seu clone. Há uma alternativa pela lista `plugin` do `opencode.json`, descrita no [guia de instalação](guias/instalacao-local.md).
 
 ## 3. Reinicie o OpenCode e escolha o modelo
 
@@ -72,10 +70,11 @@ A resposta tem este formato (os valores abaixo são um exemplo e vão variar com
 roteador ligado · plano individual-goat
 tarefa <id-da-sessao>:1: faixa 1, categoria mecanica (confiança 0.83)
 modelo: deepseek/deepseek-v4.1-flash · menor custo com qualidade ≥ 0.00
+notas: 2026-12-17 (inclui Chatbot Arena, CC BY 4.0)
 motivos: palavras da faixa 1: 2
 ```
 
-Linha a linha: o estado do roteador e o plano lido da conta; a faixa e a categoria da tarefa com a confiança da heurística; o modelo escolhido com o motivo; e as pistas que levaram à faixa. O número depois de `≥` é o piso de qualidade que o modelo precisava atingir.
+Linha a linha: o estado do roteador e o plano lido da conta; a faixa e a categoria da tarefa com a confiança da heurística; o modelo escolhido com o motivo; a data de referência e atribuição das notas; e as pistas que levaram à faixa. O número depois de `≥` é o piso de qualidade que o modelo precisava atingir.
 
 ## 6. Faça um pedido difícil
 

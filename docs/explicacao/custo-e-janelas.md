@@ -24,8 +24,8 @@ No pico, o DeepSeek pode deixar de ser o mais barato e o roteador passa a escolh
 
 Dois dados desta página **não têm confirmação** da Command Code e merecem desconfiança:
 
-1. **Os fatores de crédito.** A tabela em [`allowance.ts`](../../src/adapters/commandcode/allowance.ts) parte da página de preços e limites e vale para o plano GOAT: para 100 créditos, o Sonnet rende US$ 10 de uso, o Haiku, o Muse Ember, o Opus e o Fable US$ 20, o Kimi e o GLM US$ 60 e o DeepSeek Flash US$ 100. O fator é `100 ÷ cota`. Um modelo fora da tabela recebe fator 5 (equivalente a US$ 20). Os valores podem estar errados ou mudar sem aviso, e planos diferentes do GOAT podem ter outras proporções. Ainda não há um comando para recalibrar a tabela; hoje se edita o código.
-2. **`monthlyCredits`.** O campo vem da API de billing e o roteador o lê, mas não se sabe se significa créditos restantes ou usados no mês. Por isso nenhuma decisão depende dele.
+1. **Os fatores de crédito.** A tabela em [`allowance.ts`](../../src/adapters/commandcode/allowance.ts) parte da página de preços e limites e vale para o plano GOAT: para 100 créditos, o Sonnet rende US$ 10 de uso, o Haiku, o Muse Ember, o Opus e o Fable US$ 20, o Kimi e o GLM US$ 60 e o DeepSeek Flash US$ 100. O fator é `100 ÷ cota`. Um modelo fora da tabela recebe fator 5 (equivalente a US$ 20). Você pode sobrescrevê-los com `allowanceOverrides` na configuração e auditar modelos do plano sem fator com `ccr calibrate`.
+2. **`monthlyCredits`.** O campo vem da API de billing e o roteador o lê, mas não se sabe se significa créditos restantes ou usados no mês. Por isso nenhuma decisão depende dele. O comando `ccr calibrate --before-credits <n> --model <id> --usd <n>` usa `probeBillingSemantics` para inferir essa semântica entre duas leituras.
 
 A API de billing em si (`/v1/billing/*`) é **não documentada**. O roteador a usa só com `GET`, e tudo que depende dela degrada para valores neutros se ela falhar.
 
@@ -66,13 +66,13 @@ A leitura do billing é renovada a cada 5 minutos. Se falhar três vezes seguida
 
 Modelos que o plano não inclui só custariam dinheiro de verdade. A política tem três modos:
 
-| `onDemand` | O que a regra do núcleo diz | O que acontece hoje |
-|---|---|---|
-| `never` | Nega sempre | Nega sempre. É o padrão |
-| `confirm` | Pede confirmação por tarefa e modelo, com valor máximo e validade | Como não há como perguntar na interface, nega (age como `never`) |
-| `auto` | Libera dentro do teto diário `dailyOnDemandCapUsd` | Nega: o gasto de hoje é "desconhecido" porque não existe registro, e gasto desconhecido bloqueia |
+| `onDemand` | Comportamento |
+|---|---|
+| `never` | Nega sempre. É o padrão |
+| `confirm` | Pede confirmação via `ctx.permission.assert` (`commandcode.ondemand`) por tarefa e modelo; sem suporte do host, nega |
+| `auto` | Libera dentro do teto diário `dailyOnDemandCapUsd`, consultando o ledger local `on-demand-ledger.json` |
 
-A regra de política (`decideOnDemand`) está completa e testada no núcleo, com falha segura em todos os ramos: modo `never`, teto zero, estimativa inválida, gasto desconhecido ou acima do teto, tudo bloqueia. O que falta é o **registro do gasto do dia** (e a interface de confirmação) no plugin. Sem ele, mesmo `auto` com teto positivo não libera nada. A configuração só vale se vier do arquivo de configuração; nenhuma ferramenta que o modelo de linguagem possa chamar altera esse comportamento.
+A regra de política (`decideOnDemand`) está completa e testada no núcleo, com falha segura em todos os ramos: modo `never`, teto zero, estimativa inválida, gasto desconhecido (ledger corrompido, symlink ou erro de leitura; se o arquivo ainda não existir, o gasto do dia é `0`) ou acima do teto, tudo bloqueia. A contabilização em `http.response` usa `extractUsageFromBody` (JSON e SSE OpenAI/Anthropic) e grava apenas para modelos fora do plano com conta confirmada. Em `confirm`, o plugin revalida configuração, saldo e sessão após a resposta do usuário. Nenhuma ferramenta que o modelo de linguagem possa chamar altera essa política.
 
 O roteador só considera o on-demand em tarefas de faixa 3 ou 4 em que nenhum modelo do plano alcança o piso e existe um modelo fora do plano com nota maior. Mesmo quando a política nega, ele avisa o nome do modelo para você escolher à mão com `/model`.
 

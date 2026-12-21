@@ -38,8 +38,10 @@ export const configSchema = z.strictObject({
   safeFallbackModel: z.string().min(1).default('claude-haiku-5-5'),
   pool: z.array(z.string().min(1)).min(1).default([...DEFAULT_POOL]),
   excludeModels: z.array(z.string()).default([]),
+  allowanceOverrides: z.record(z.string().min(1), z.number().min(0.01).max(1_000_000)).default({}),
   switchPenalty: z.number().min(0).max(2).default(0.15),
   enabled: z.boolean().default(true),
+  ui: z.strictObject({ toast: z.boolean().default(true) }).prefault({}),
   telemetry: z.strictObject({ logPrompts: z.literal(false).default(false) }).prefault({}),
 });
 

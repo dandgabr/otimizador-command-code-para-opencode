@@ -72,6 +72,7 @@ export interface CtxOptions {
   models?: readonly { providerID?: string; id?: string; modelID?: string }[] | 'throws';
   sessions?: Record<string, { model?: { id?: string; providerID?: string }; parentID?: string }>;
   sessionGetThrows?: boolean;
+  permissionAssert?: 'allow' | 'deny' | 'none';
 }
 
 type AnyFn = (...args: never[]) => unknown;
@@ -139,6 +140,12 @@ export function fakeCtx(o: CtxOptions = {}): {
         return Promise.resolve();
       },
     },
+    permission: o.permissionAssert === 'none'
+      ? {}
+      : {
+          assert: (): Promise<void> =>
+            o.permissionAssert === 'deny' ? Promise.reject(new Error('recusado')) : Promise.resolve(),
+        },
   };
   return {
     ctx,

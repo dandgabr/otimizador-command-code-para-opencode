@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { creditFactorFor, DEFAULT_CREDIT_FACTOR } from '../../src/adapters/commandcode/allowance.ts';
+import { creditFactorFor, DEFAULT_CREDIT_FACTOR, mergeAllowances } from '../../src/adapters/commandcode/allowance.ts';
 import { parseCatalog, type CatalogContext } from '../../src/adapters/commandcode/catalog.ts';
 import { peakFor } from '../../src/adapters/commandcode/peak.ts';
 import { isIncluded, planRank } from '../../src/adapters/commandcode/plan.ts';
@@ -9,7 +9,7 @@ import type { ModelInfo } from '../../src/core/types.ts';
 import { utc } from './helpers.ts';
 
 const fixture: unknown = JSON.parse(readFileSync(new URL('../fixtures/catalog.json', import.meta.url), 'utf8'));
-const goat: CatalogContext = { userPlan: 'individual-goat', extraCredits: 0 };
+const goat: CatalogContext = { userPlan: 'individual-goat' };
 const get = (id: string, ctx = goat): ModelInfo | undefined => parseCatalog(fixture, ctx).models.find((m) => m.id === id);
 const need = (id: string): ModelInfo => {
   const m = get(id);
@@ -34,10 +34,10 @@ describe('parseCatalog (catálogo real anonimizado)', () => {
     }
   });
 
-  it('crédito comprado NÃO inclui modelo no plano (gasto fica sob a política on-demand); plano desconhecido não inclui nada', () => {
-    expect(get('claude-opus-5-5', { userPlan: 'individual-goat', extraCredits: 5 })?.includedInPlan).toBe(false);
-    expect(get('claude-opus-5-5', { userPlan: 'individual-ultra', extraCredits: 0 })?.includedInPlan).toBe(true);
-    expect(get('claude-haiku-5-5', { userPlan: undefined, extraCredits: 0 })?.includedInPlan).toBe(false);
+  it('includedInPlan depende só de userPlan e minimumPlan; plano desconhecido não inclui nada', () => {
+    expect(get('claude-opus-5-5', { userPlan: 'individual-goat' })?.includedInPlan).toBe(false);
+    expect(get('claude-opus-5-5', { userPlan: 'individual-ultra' })?.includedInPlan).toBe(true);
+    expect(get('claude-haiku-5-5', { userPlan: undefined })?.includedInPlan).toBe(false);
   });
 
   it('faixas de contexto do Haiku: 0,10/0,50 até 100k e acima disso 0,50/2,50', () => {
@@ -105,12 +105,33 @@ describe('cota por modelo e pico', () => {
     expect(creditFactorFor('claude-sonnet-5-5').factor / creditFactorFor('deepseek/deepseek-v4.1-flash').factor).toBeCloseTo(10, 10);
   });
 
-  it.each([0, -3, Number.NaN, Number.POSITIVE_INFINITY])('cota inválida %s cai no padrão', (v) => {
+  it.each([0, -3, Number.NaN, Number.POSITIVE_INFINITY, 1e-323])('cota inválida %s cai no padrão', (v) => {
     expect(creditFactorFor('x', { x: v })).toEqual({ factor: DEFAULT_CREDIT_FACTOR, known: false });
   });
 
   it('modelo desconhecido usa o padrão e marca known=false', () => {
     expect(creditFactorFor('nao/existe')).toEqual({ factor: DEFAULT_CREDIT_FACTOR, known: false });
+    expect(creditFactorFor('toString')).toEqual({ factor: DEFAULT_CREDIT_FACTOR, known: false });
+  });
+
+  it('mergeAllowances aplica sobrescritas válidas e ignora inválidas ou vazias', () => {
+    const merged = mergeAllowances({
+      'modelo/novo': 25,
+      'claude-sonnet-5-5': 50,
+      'invalido/zero': 0,
+      'invalido/neg': -5,
+      'invalido/inf': Number.POSITIVE_INFINITY,
+      '': 10,
+    });
+    expect(Object.getPrototypeOf(merged)).toBeNull();
+    expect(creditFactorFor('modelo/novo', merged)).toEqual({ factor: 4, known: true });
+    expect(creditFactorFor('claude-sonnet-5-5', merged)).toEqual({ factor: 2, known: true });
+    expect(creditFactorFor('invalido/zero', merged)).toEqual({ factor: DEFAULT_CREDIT_FACTOR, known: false });
+    expect(creditFactorFor('toString', merged)).toEqual({ factor: DEFAULT_CREDIT_FACTOR, known: false });
+    expect(mergeAllowances(undefined)['claude-sonnet-5-5']).toBe(10);
+
+    const withOverride = get('claude-sonnet-5-5', { userPlan: 'individual-goat', allowances: merged });
+    expect(withOverride?.creditFactor).toBe(2);
   });
 
   it('só os DeepSeek listados têm pico; Fast do V4 e Ultrafast não', () => {

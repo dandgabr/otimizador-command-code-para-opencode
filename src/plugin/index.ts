@@ -1,20 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Model, Plugin } from '@opencode/plugin';
 import { createQualityLookup, type QualityLookup } from '../adapters/benchmarks/manual.ts';
 import { CircuitBreaker } from '../adapters/breaker.ts';
-import { creditFactorFor } from '../adapters/commandcode/allowance.ts';
+import { creditFactorFor, mergeAllowances } from '../adapters/commandcode/allowance.ts';
 import { fetchAccount, ACCOUNT_API, COMMANDCODE_HOSTS, type AccountState } from '../adapters/commandcode/billing.ts';
 import { parseCatalog } from '../adapters/commandcode/catalog.ts';
 import { classifyWithLlm, pickClassifierModel } from '../adapters/commandcode/classifier.ts';
 import { DEFAULT_CONFIG, loadConfig, type LoadedConfig } from '../adapters/config.ts';
+import { createHistoryStore, wrapQualityWithHistory } from '../adapters/history.ts';
 import { requestText } from '../adapters/http.ts';
+import { extractUsageFromBody, readSpentToday, recordOnDemandSpend } from '../adapters/ledger.ts';
+import { emitNotification } from '../adapters/notifications.ts';
 import { blocksSecurityWork } from '../adapters/commandcode/restrictions.ts';
 import { appendLine, ensureSecureDir, loadOrCreateSecret, pseudonym, stateDir } from '../adapters/store.ts';
+import { costUsd } from '../core/pricing.ts';
 import type { ModelInfo } from '../core/types.ts';
 import type { WindowUsage } from '../core/windows.ts';
-import { Engine, PROVIDER_ID, ROUTING_MODEL_ID, type DecisionRecord, type Resolved } from './engine.ts';
+import { Engine, PROVIDER_ID, ROUTING_MODEL_ID, TYPICAL_USAGE, type DecisionRecord, type Resolved } from './engine.ts';
 
 import { firstResponse } from './first-response.ts';
 
@@ -119,14 +124,16 @@ const plugin: Plugin.Plugin = {
       if (nowMs - catalogAt < CATALOG_TTL_MS) return;
       catalogAt = nowMs;
       const goatQuotaOnly = loaded.config.goatQuotaOnly;
+      const allowances = mergeAllowances(loaded.config.allowanceOverrides);
       try {
         const res = await requestText(CATALOG_URL, { allowedHosts: COMMANDCODE_HOSTS, timeoutMs: 5000 });
         if (!res.ok) return;
         const parsed = parseCatalog(JSON.parse(res.text) as unknown, {
           userPlan: goatQuotaOnly ? GOAT_PLAN : account?.planId,
-          extraCredits: (account?.purchasedCredits ?? 0) + (account?.freeCredits ?? 0),
+          allowances,
         });
         if (parsed.models.length > 0) {
+          // Em modo goatQuotaOnly, exige cota confirmada na tabela embutida (override só recalibra fator de custo de modelos já incluídos).
           models = goatQuotaOnly
             ? parsed.models.filter((model) => model.includedInPlan && creditFactorFor(model.id).known)
             : parsed.models;
@@ -174,6 +181,27 @@ const plugin: Plugin.Plugin = {
     };
     const directPrimaryModels = new Map<string, string>();
     let qualityUnavailable = false;
+    const notify = (
+      title: string,
+      message: string,
+      variant: 'info' | 'success' | 'warning' | 'error',
+      sessionID?: string,
+    ): void => {
+      if (!loaded.config.ui.toast) return;
+      emitNotification(dir, {
+        id: randomUUID(),
+        at: Date.now(),
+        title,
+        message,
+        variant,
+        ...(sessionID === undefined ? {} : { sessionID }),
+      });
+    };
+    let lastConfigWarning = loaded.warnings.join('; ');
+    const escalationsSeen = new Map<string, number>();
+    if (lastConfigWarning !== '') {
+      notify('Roteador Command Code', lastConfigWarning, 'warning');
+    }
     const checkQuota = async (e: {
       request: Request;
       kind: string;
@@ -234,11 +262,13 @@ const plugin: Plugin.Plugin = {
       const attempt = attempts.get(sessionID);
       const blocked = await checkSecurityMode(e.request);
       if (blocked !== undefined) {
+        notify('Modo cibersegurança', 'Chamada bloqueada para modelo restrito.', 'warning', sessionID);
         e.response = blocked;
         return;
       }
       const denial = await checkQuota(e);
       if (denial !== undefined) {
+        notify('Cota GOAT', 'Chamada bloqueada pela política de cota GOAT.', 'warning', sessionID);
         e.response = denial;
         return;
       }
@@ -284,8 +314,11 @@ const plugin: Plugin.Plugin = {
     }, { providerID: PROVIDER_ID });
 
     let quality: QualityLookup;
+    let historyStore: ReturnType<typeof createHistoryStore>;
     try {
-      quality = loadQuality();
+      const baseQuality = loadQuality();
+      historyStore = createHistoryStore(dir);
+      quality = wrapQualityWithHistory(baseQuality, historyStore);
     } catch {
       qualityUnavailable = true;
       return; // sem tabela de qualidade o roteador não decide; o OpenCode segue normal
@@ -299,8 +332,13 @@ const plugin: Plugin.Plugin = {
         if (prompt.expiresAt <= now) pendingPrompts.delete(sessionID);
       }
       const next = loadConfig(readText(CONFIG_PATH));
+      const warningText = next.warnings.join('; ');
+      if (warningText !== '' && warningText !== lastConfigWarning) {
+        notify('Roteador Command Code', warningText, 'warning');
+      }
+      lastConfigWarning = warningText;
       if ((loaded.config.goatQuotaOnly || loaded.config.securityMode) && next.warnings.length > 0) return;
-      if (next.config.goatQuotaOnly !== loaded.config.goatQuotaOnly) catalogAt = 0;
+      if (next.config.goatQuotaOnly !== loaded.config.goatQuotaOnly || JSON.stringify(next.config.allowanceOverrides) !== JSON.stringify(loaded.config.allowanceOverrides)) catalogAt = 0;
       loaded = next;
       void refreshAll();
     }, 60_000);
@@ -313,7 +351,29 @@ const plugin: Plugin.Plugin = {
       knownModelIds: () => known,
       account: () => account,
       quality,
-      spentTodayUsd: () => undefined, // sem ledger on-demand ainda: falha segura (tratado como teto atingido)
+      spentTodayUsd: () => (dir === undefined ? undefined : readSpentToday(dir, new Date())),
+      ...(typeof ctx.permission.assert === 'function'
+        ? {
+            confirmOnDemand: async (req) => {
+              try {
+                await ctx.permission.assert({
+                  sessionID: req.sessionID,
+                  action: 'commandcode.ondemand',
+                  resources: [req.modelId],
+                  metadata: {
+                    taskId: req.taskId,
+                    estimateUsd: req.estimateUsd,
+                    spentTodayUsd: req.spentTodayUsd,
+                    dailyCapUsd: req.dailyCapUsd,
+                  },
+                });
+                return true;
+              } catch {
+                return false;
+              }
+            },
+          }
+        : {}),
       classify: async (prompt) => {
         if (loaded.config.goatQuotaOnly) return undefined;
         const cfg = loaded.config.classifier;
@@ -323,7 +383,16 @@ const plugin: Plugin.Plugin = {
         if (key === undefined || model === undefined) return undefined;
         return classifyWithLlm({ prompt, apiKey: key, model, timeoutMs: cfg.timeoutMs });
       },
+      historyOf: (modelId, category) => historyStore.get(modelId, category),
+      onTaskOutcome: (outcome) => {
+        historyStore.record(outcome.modelId, outcome.category, outcome.success);
+      },
       onDecision: (d: DecisionRecord) => {
+        const escCount = d.notices.filter((n) => n.startsWith('sinal de fracasso:')).length;
+        if (escCount > (escalationsSeen.get(d.taskId) ?? 0)) {
+          escalationsSeen.set(d.taskId, escCount);
+          notify('Escalonamento', `Subindo faixa para ${d.modelId} (faixa ${String(d.tier)}).`, 'info', d.sessionID);
+        }
         if (dir === undefined || secret === undefined) return;
         const { sessionID, taskId, ...rest } = d;
         appendLine(dir, 'decisions.jsonl', JSON.stringify({ ...rest, task: pseudonym(secret, taskId), session: pseudonym(secret, sessionID) }));
@@ -437,6 +506,7 @@ const plugin: Plugin.Plugin = {
       delete attempt.failure;
       if (next !== undefined) {
         attempt.next = next;
+        notify('Troca automática', `${attempt.modelId}: ${failure.failure}; tentando ${next.id}.`, 'info', sessionID);
         e.decision = { retry: true, delay: 0 };
       }
     }, { providerID: PROVIDER_ID });
@@ -455,9 +525,22 @@ const plugin: Plugin.Plugin = {
 
     await ctx.session.hook('http.response', async (e) => {
       try {
-        if (e.response.ok || String(e.model.providerID) !== PROVIDER_ID) return;
-        const body = await e.response.clone().text();
-        engine.onHttpError({ sessionID: String(e.sessionID), modelId: String(e.model.id), status: e.response.status, body });
+        if (String(e.model.providerID) !== PROVIDER_ID) return;
+        const modelId = String(e.model.id);
+        if (!e.response.ok) {
+          const body = await e.response.clone().text();
+          engine.onHttpError({ sessionID: String(e.sessionID), modelId, status: e.response.status, body });
+          return;
+        }
+        // Só lê o corpo quando a conta foi confirmada e o modelo não pertence ao plano (evita buffering em streaming).
+        const model = models.find((m) => m.id === modelId);
+        if (dir !== undefined && account !== undefined && model !== undefined && !model.includedInPlan) {
+          const body = await e.response.clone().text();
+          const now = new Date();
+          const usage = extractUsageFromBody(body) ?? TYPICAL_USAGE;
+          const usd = costUsd(model, usage, now);
+          recordOnDemandSpend(dir, usd, now);
+        }
       } catch {
         /* ignora */
       }

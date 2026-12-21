@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  */
 const SRC = new URL('../../src/', import.meta.url).pathname;
 
-const PERMITIDOS_EXTERNOS = new Set(['zod', 'jsonc-parser', '@opencode/plugin', 'node:fs', 'node:path', 'node:os', 'node:crypto']);
+const PERMITIDOS_EXTERNOS = new Set(['zod', 'jsonc-parser', '@opencode/plugin', '@opencode/plugin/tui', 'node:fs', 'node:path', 'node:os', 'node:crypto']);
 
 const PROIBIDOS = [
   'child_process',

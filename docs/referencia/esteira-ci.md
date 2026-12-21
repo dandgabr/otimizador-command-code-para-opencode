@@ -41,6 +41,7 @@ Fontes de requisito: **QA** é a [estratégia de testes](../testes.md); **SEG** 
 | security | `workflows` | actionlint (com shellcheck), shellcheck dos scripts, zizmor (permissões, injeção, SHA, `pull_request_target`) | SEG (análise de workflows, permissões mínimas, actions pinadas, sem `pull_request_target`) | Sim |
 | ci | `required-checks` | agrega todos os acima | Regras de branch | É o status exigido |
 | scorecard | `analise` | OpenSSF Scorecard e selo do README | SEG (postura do repositório) | Não (informativo) |
+| publish | `verificar` e `publicar` | Em release publicada ou `workflow_dispatch`: valida tudo (`check`, `test:tz`, `check:supply`, `pack:check`, `node dist/cli/ccr.js help`, tag vs `package.json`) e, fora de `dry_run`, publica no npm via OIDC (`environment: npm`, `id-token: write` só em `publicar`) | Publicação segura com proveniência, sem token estático | Não (só em release/disparo manual) |
 | (CodeQL, configuração padrão do GitHub) | `Analyze (javascript-typescript)` | CodeQL em PR, push e agenda, gerido pelo GitHub | SEG (SAST) | Sim, pela regra `code_scanning` do ruleset |
 
 ## Garantias da própria esteira
@@ -49,7 +50,7 @@ Estas regras valem para todos os workflows e são verificadas por `tests/unit/ci
 
 | Controle | Como é cumprido |
 |---|---|
-| Permissões mínimas do `GITHUB_TOKEN` | `permissions: {}` no topo de cada workflow; cada job pede só `contents: read` e, quando envia SARIF, `security-events: write`. `id-token: write` só no job do Scorecard |
+| Permissões mínimas do `GITHUB_TOKEN` | `permissions: {}` no topo de cada workflow; cada job pede só `contents: read` e, quando envia SARIF, `security-events: write`. `id-token: write` só nos jobs do Scorecard e de publicação npm (`publicar`, protegido por `environment: npm`) |
 | Ações fixadas por SHA | Todas as ações usam o SHA de commit completo, com a tag em comentário. O Dependabot propõe as atualizações |
 | Sem `pull_request_target` nem `workflow_run` | Nenhum workflow os usa. Nada executa código de PR com token de escrita |
 | Sem segredos | Nenhum `secrets.*`. PRs de forks rodam a esteira inteira, só com token de leitura; os passos que enviam SARIF são pulados neles |
@@ -60,7 +61,7 @@ Estas regras valem para todos os workflows e são verificadas por `tests/unit/ci
 | Cache seguro | Só o cache de download do npm, chaveado pelo hash do lockfile, que o `setup-node` isola por referência: PRs de fork não escrevem no cache da `main`. Sem cache de `node_modules` nem de artefatos executáveis. O job de licenças e SBOM não usa cache |
 | Ferramentas binárias | Baixadas de `github.com/.../releases` com SHA-256 fixado no workflow (`.github/scripts/install-tool.sh`), nunca `curl \| bash`. zizmor por `pip` com hash (`.github/requirements/zizmor.txt`). Semgrep por digest de imagem |
 | Segurança no lint | `eslint-plugin-security` em `npm run lint` (eval, regex perigosa, comparação temporal etc.) |
-| `src/` sem código dinâmico | `tests/unit/src-hygiene.test.ts`: só `zod`, `jsonc-parser`, `@opencode/plugin` e `node:fs/path/os/crypto`; sem `eval`, `new Function`, `require`, `import()` dinâmico, `child_process`, `vm`, `net`, `http(s)`; só o adaptador HTTP toca `fetch` |
+| `src/` sem código dinâmico | `tests/unit/src-hygiene.test.ts`: só `zod`, `jsonc-parser`, `@opencode/plugin`, `@opencode/plugin/tui` e `node:fs/path/os/crypto`; sem `eval`, `new Function`, `require`, `import()` dinâmico, `child_process`, `vm`, `net`, `http(s)`; só o adaptador HTTP toca `fetch` |
 
 ## Política de vulnerabilidades em dependências
 
@@ -106,4 +107,4 @@ A imagem do Semgrep e as somas dos binários não são atualizadas pelo Dependab
 - **Sem bloqueio de rede.** O runner tem rede; "sem rede" é garantido por `fetch` injetado nos testes e pelo teste de higiene, não por isolamento do sistema.
 - **CodeQL** é a configuração padrão do GitHub, não um workflow no repositório; não aparece em `required-checks` e é exigido pela regra `code_scanning`.
 - **Fork e SARIF.** Em PR de fork o envio à aba Security é pulado (token somente leitura); os mesmos relatórios ficam como artefato e os jobs continuam bloqueando.
-- **Primeira execução.** Nenhum dos workflows foi executado no GitHub antes de entrar no repositório: foram validados com actionlint, zizmor e as ferramentas rodadas localmente. Espere ajustes após o primeiro PR.
+- **Primeira publicação npm.** O workflow `publish.yml` usa Trusted Publishing (OIDC); o pacote precisa existir no npmjs.com antes da primeira execução real.

@@ -2,9 +2,42 @@
   "name": "commandcode-router",
   "version": "0.1.0",
   "description": "Plugin do OpenCode que escolhe, por tarefa, o modelo Command Code mais econômico que dê conta dela.",
-  "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dandgabr/otimizador-command-code-para-opencode.git"
+  },
+  "homepage": "https://github.com/dandgabr/otimizador-command-code-para-opencode#readme",
+  "bugs": {
+    "url": "https://github.com/dandgabr/otimizador-command-code-para-opencode/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "commandcode",
+    "llm-router",
+    "cost-optimization"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/plugin/index.d.ts",
+      "import": "./dist/plugin/index.js"
+    },
+    "./tui": {
+      "types": "./dist/plugin/tui.d.ts",
+      "import": "./dist/plugin/tui.js"
+    }
+  },
+  "bin": {
+    "ccr": "./dist/cli/ccr.js"
+  },
+  "files": [
+    "dist/",
+    "data/quality-manual.json",
+    "LICENSE",
+    "README.md"
+  ],
   "engines": {
     "node": ">=26"
   },
@@ -17,6 +50,9 @@
     "mutate": "stryker run",
     "check": "npm run typecheck && npm run lint && npm run test:cov",
     "check:supply": "node scripts/check-lockfile.ts && node scripts/check-licenses.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "pack:check": "npm pack --dry-run",
     "ccr": "node src/cli/ccr.ts"
   },
   "dependencies": {

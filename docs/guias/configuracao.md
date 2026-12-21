@@ -120,9 +120,34 @@ Nos dois casos, o modelo `roteamento` passa a usar `safeFallbackModel`.
 { "onDemand": "never", "dailyOnDemandCapUsd": 0 }
 ```
 
-Esse é o padrão e hoje é a única configuração que muda o comportamento. `confirm` e `auto` são aceitos pelo validador, mas **não liberam gasto**: `confirm` age como `never` porque ainda não há como perguntar na interface, e `auto` espera um registro de gasto diário que ainda não existe, então o roteador trata o gasto como desconhecido e bloqueia. A chave existe para quando essas partes forem implementadas.
+O padrão é `"never"`, que bloqueia qualquer gasto fora do plano. Você também pode escolher:
 
-Em tarefas de faixa 3 ou 4, `/router why` pode indicar um modelo fora do plano com nota maior. Se a cota GOAT estiver ativa, o plugin também bloqueia chamadas manuais a modelos fora das regras do modo.
+- `"confirm"`: pede confirmação via permissão do OpenCode (`commandcode.ondemand`) por tarefa e modelo. Se o host não oferecer `permission.assert`, age como `"never"`.
+- `"auto"`: libera gasto apenas até `dailyOnDemandCapUsd` por dia local, usando o ledger `on-demand-ledger.json`. Se o arquivo estiver ilegível, corrompido ou for symlink, o gasto é tratado como desconhecido e bloqueado.
+
+Em tarefas de faixa 3 ou 4, `/router why` pode indicar um modelo fora do plano com nota maior. Se `goatQuotaOnly` estiver ativo, chamadas roteadas, auxiliares e de subagentes continuam sujeitas à checagem local de cota; a geração principal de um modelo fixado manualmente na sessão principal segue sob as regras do provedor.
+
+## Sobrescrever fatores de crédito (`allowanceOverrides`)
+
+Para recalibrar o fator de cota (US$ por 100 créditos) de um modelo sem editar o código:
+
+```jsonc
+{
+  "allowanceOverrides": {
+    "claude-sonnet-5-5": 15
+  }
+}
+```
+
+Use `npm run ccr -- calibrate` para listar modelos do plano sem fator conhecido. Esse campo não amplia `goatQuotaOnly` além da tabela embutida.
+
+## Avisos na interface (toasts)
+
+Quando o plugin TUI estiver instalado (`npm run ccr -- install --tui`), os avisos aparecem como toast na interface. Para desligá-los:
+
+```jsonc
+{ "ui": { "toast": false } }
+```
 
 ## O que exige reiniciar
 

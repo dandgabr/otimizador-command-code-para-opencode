@@ -31,11 +31,13 @@ Releitura: a cada 60 segundos, sem reiniciar. Exceções em [Guia de configuraç
 | `safeFallbackModel` | texto | `"claude-haiku-5-5"` | não vazio | Modelo usado quando o roteador está desligado ou não consegue decidir. É também o modelo-base do modelo virtual |
 | `pool` | lista de textos | os 8 abaixo | ao menos 1 item, sem itens vazios | Modelos candidatos |
 | `excludeModels` | lista de textos | `[]` | | Modelos removidos do `pool` |
+| `allowanceOverrides` | mapa `modelo -> número` | `{}` | 0,01 a 1.000.000 US$/100 créditos | Recalibra o fator de crédito por modelo sem editar o código. Não expande `goatQuotaOnly` além da tabela embutida |
 | `switchPenalty` | número | `0.15` | 0 a 2 | Sobretaxa relativa (0,15 = 15%) no custo de modelos diferentes do atual |
 | `enabled` | booleano | `true` | | `false` desliga o roteamento: `roteamento` passa a usar `safeFallbackModel` |
+| `ui.toast` | booleano | `true` | | Emite avisos para o plugin TUI (`plugins/ccr-tui.ts`) |
 | `telemetry` | objeto | `{ "logPrompts": false }` | | Veja abaixo |
 
-**Sobre `onDemand`.** Hoje só `"never"` tem efeito prático. `"confirm"` se comporta como `"never"` porque não há como perguntar ao usuário na interface. `"auto"` exige saber quanto já foi gasto hoje; esse registro ainda não existe, o plugin informa "desconhecido" e a política bloqueia (falha segura). Detalhes em [Custo, créditos e janelas](../explicacao/custo-e-janelas.md#gasto-fora-do-plano).
+**Sobre `onDemand`.** O padrão é `"never"`, que bloqueia qualquer gasto fora do plano. `"confirm"` pede confirmação explícita por tarefa e modelo via `ctx.permission.assert` (`commandcode.ondemand`), revalidando configuração, saldo e sessão após a resposta; quando o host não oferece `permission.assert`, age como `"never"`. `"auto"` consulta o ledger diário (`on-demand-ledger.json`, com virada à meia-noite local) e só libera até `dailyOnDemandCapUsd`; se o ledger estiver ilegível ou for symlink, o gasto é tratado como desconhecido e bloqueado. A contabilização em `http.response` ocorre apenas quando a conta foi confirmada e o modelo está fora do plano. Detalhes em [Custo, créditos e janelas](../explicacao/custo-e-janelas.md#gasto-fora-do-plano).
 
 Com `securityMode: true`, o roteador descarta do `pool` e do classificador os modelos marcados em [`src/adapters/commandcode/restrictions.ts`](../../src/adapters/commandcode/restrictions.ts) (hoje, prefixos `claude-`, `gpt-`, `o1-`/`o3-`/`o4-`, `openai/`, `gemini-` e `google/`). O modelo seguro é trocado pelo mais barato do plano que não é bloqueado. Uma chamada a modelo bloqueado recebe 403 (`security_mode_blocked`) antes de sair da máquina; um payload sem ID legível também é barrado. Se nenhum modelo liberado sobrar, o modelo virtual falha fechado. A lista é mantida à mão: confira-a quando um provedor mudar de política.
 
@@ -110,6 +112,9 @@ Um modelo do `pool` só participa se também constar no catálogo da Command Cod
 | Arquivo de configuração | `$XDG_CONFIG_HOME/opencode/commandcode-router.jsonc`; sem a variável, `~/.config/opencode/commandcode-router.jsonc` |
 | Diretório de estado | `$XDG_STATE_HOME/commandcode-router/`; sem a variável, `~/.local/state/commandcode-router/` |
 | Log de decisões | `decisions.jsonl` no diretório de estado (gira para `.1` ao passar de 1 MiB) |
+| Ledger diário on-demand | `on-demand-ledger.json` no diretório de estado (modo 0600, total por dia local) |
+| Histórico de qualidade | `quality-history.json` no diretório de estado (modo 0600, contadores por modelo e categoria) |
+| Fila de avisos TUI | `notifications.jsonl` no diretório de estado (modo 0600, lida pelo plugin TUI) |
 | Chave HMAC local | `hmac.key` no diretório de estado, 32 bytes, modo 0600 |
 | Chave da Command Code | Conexão do provider no OpenCode; reserva: variável `CMD_API_KEY` |
 | Tabela de qualidade | `data/quality-manual.json` no repositório (não é configurável pelo usuário) |
